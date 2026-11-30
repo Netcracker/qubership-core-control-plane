@@ -20,11 +20,16 @@ Per [`docs/istio/allowed-and-forbidden-routes.md`](https://github.com/Netcracker
 Istio does not reproduce the legacy per-gateway PUBLIC/PRIVATE/INTERNAL visibility or forbidden (404)
 routes:
 
-- `Public`, `Private`, `Internal` routes, and any route whose gateway is `public-gateway-service`,
-  `private-gateway-service` or `internal-gateway-service`, are all registered on **all three**
-  gateways: `public-gateway`, `private-gateway`, `internal-gateway-service`.
-- `Forbidden: true` (Go) / `allowed: false` (Java) routes are **never emitted**; they are only
-  recorded in the report.
+- A `Public` route, and any route whose gateway is `public-gateway-service`, is registered on
+  `public-gateway`, `private-gateway`, and `internal-gateway-service`.
+- A `Private` or `Internal` route is registered on `private-gateway` and
+  `internal-gateway-service`. It gains `public-gateway` only when input `publicGatewayAccess` is
+  `clear` and no in-chart AuthorizationPolicy `ALLOW` that targets `public-gateway` matches it.
+  Until then it stays on `<ms>-source-code-routes-nonpublic`. Do not forbid it on the private
+  gateway. The same chart search as
+  [parent-refs-resolution.md](../core-mesh-crs-to-istio/parent-refs-resolution.md) applies.
+- `Forbidden: true` (Go) / `allowed: false` (Java) routes are the legacy 404 copies. They are
+  **never emitted** and are only recorded in the report.
 - Public-gateway access control is a separate, hand-written `AuthorizationPolicy`. This skill never
   generates one (see [Non-goals](#non-goals)).
 
@@ -38,6 +43,7 @@ routes:
 | `backendRefPort` | `backendRefs[].port` in every rule | `8080` |
 | `routeLabels` | `metadata.labels` on every generated CR (string→string map) | default set below |
 | `interactive` | may ask the user; `true` only for direct invocation | `false` |
+| `publicGatewayAccess` | whether Private and Internal routes may gain `public-gateway` | `unverified` |
 | `resolutions` | answers to a previous run's `unresolved:` entries, by id | — |
 
 Rules:
@@ -48,6 +54,11 @@ Rules:
   for confirmation; otherwise use the defaults and record them under `inputsUsed:`.
 - `backendRefPort` must be a positive integer and `routeLabels` a string→string map, otherwise stop
   with an `ERROR:` (see [Error handling](#error-handling)).
+- `publicGatewayAccess` defaults to `unverified`, the same meaning as in `core-mesh-crs-to-istio`:
+  access is not clear, so Private and Internal routes stay off `public-gateway`. The accepted
+  value that can add `public-gateway` is `clear`, and only after the caller has checked every
+  AuthorizationPolicy that targets `public-gateway`, including policies outside the chart, and
+  confirmed none `ALLOW` those routes. An in-chart `ALLOW` match still withholds `public-gateway`.
 - Default labels:
   - `app.kubernetes.io/name: {{ .Values.SERVICE_NAME }}`
   - `app.kubernetes.io/part-of: {{ .Values.APPLICATION_NAME }}`
@@ -67,7 +78,7 @@ skill: httproute-from-code
 chartPath: <chartPath>      # required — consumers must match this before reusing the report
 status: complete            # complete | partial | failed
 generatedAt: <ISO-8601>
-inputsUsed: {backendRefName: <v>, backendRefPort: <v>, routeLabels: <map>}
+inputsUsed: {backendRefName: <v>, backendRefPort: <v>, routeLabels: <map>, publicGatewayAccess: unverified}
 filesGenerated: [<paths>]   # empty when no routes were found
 routesGenerated: <N>        # 0 is valid
 accessControl:              # always present, including when both lists are empty
@@ -324,7 +335,7 @@ their origin (detected, user-provided, default), and — when any exist — the 
 ```
 Legacy-public routes registered on public-gateway, private-gateway and internal-gateway-service:
 - /api/v1/users (routes.go:12)
-Private and internal routes stay off public-gateway until access is checked.
+Private and internal routes stay off public-gateway until publicGatewayAccess is clear and no in-chart ALLOW matches.
 Forbidden routes (never emitted): /admin (RouteConfig.java:42)
 No AuthorizationPolicy is generated here — see public-gateway-authz-policy.
 ```

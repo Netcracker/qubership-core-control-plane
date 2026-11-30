@@ -210,11 +210,11 @@ Output:
 ### Forbidden rule processing (`allowed: false`)
 
 Per [docs/istio/allowed-and-forbidden-routes.md](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md),
-Istio's Gateway API has no "allowed but return 404" rule. **Do not emit the rule at all** — no
-`backendRefs`-less rule, no direct-response filter. If every rule in a `RouteV3` (or an entire
-virtualService) is forbidden, omit that `RouteV3`/virtualService's output entirely.
+Istio's Gateway API has no "allowed but return 404" rule. Do not emit a `backendRefs`-less rule
+or a direct-response filter. Restrictions from `allowed: false` apply on the public gateway. Do
+not forbid the route on the private gateway.
 
-Instead, record it in the skill's report under `accessControl.forbidden[]`:
+Record every such rule in the skill's report under `accessControl.forbidden[]`:
 
 - `from`: a **plain path** — the `prefix`/`path` value, or for a `regExp` its reduced `PathPrefix`
   root (see `regExp reduction`; a too-general root is not added to `legacyPublic`, `forbidden`, or
@@ -228,27 +228,36 @@ Instead, record it in the skill's report under `accessControl.forbidden[]`:
 - `methods`: include **only** when the rule's `match.headers[]` contains a matcher on the
   pseudo-header `:method` (i.e. a legacy method restriction); omit the field otherwise.
 
-Record `gateways` as the CR's `spec.gateways` list. The forbidden rule is omitted. It is not
-registered on any gateway by this mapping. Add one `# ⚠ MANUAL REVIEW` line and a `needsReview:`
-entry: "Forbidden rule `<from>` was omitted. Check whether a remaining rule and the public-gateway
-AuthorizationPolicy cover this path." Say that only when the source gateways include
-`public-gateway-service` or the route is actually attached to `public-gateway`. For a
-private or internal source, the same omission applies, but do not describe the path as registered
-on the public gateway, and do not forbid it on the private gateway. Rules on a non-border gateway
-(egress, mesh) are recorded with their source gateway and not described as public.
+Record `gateways` as the CR's `spec.gateways` list. What you emit depends on that list:
 
-**Nothing left to emit:** if every rule of a `RouteConfiguration` is omitted (forbidden, deny or
-too-general `regExp`), emit no `HTTPRoute` for it (never `rules: []`). If no Istio resource remains
-for the whole file, do not create its `-istio.yaml`; still wrap the original in the Core guard and
-add a `needsReview:` entry "`<CR>` produced no Istio resources: all rules were omitted."
+- Source gateways include `public-gateway-service`, or the route is attached to `public-gateway`:
+  omit the HTTPRoute rule. Add one `# ⚠ MANUAL REVIEW` line and a `needsReview:` entry:
+  "Forbidden rule `<from>` was omitted. Check whether a remaining rule and the public-gateway
+  AuthorizationPolicy cover this path." This is the only `allowed: false` case that gets that
+  review.
+- Source is `private-gateway-service` or `internal-gateway-service` only: emit the rule on
+  `private-gateway` and `internal-gateway-service` (see
+  [parent-refs-resolution.md](parent-refs-resolution.md)). Do not attach `public-gateway`. Record
+  `forbidden[]` with those source gateways. Do not say the path was omitted from every gateway,
+  and do not add a private deny.
+- Non-border source (egress, mesh): omit the rule. Record `forbidden[]` with the source gateway.
+  Do not describe the path as public, and do not move it onto `public-gateway`. Do not add the
+  public-gateway review line above.
+
+**Nothing left to emit:** if every rule of a `RouteConfiguration` is omitted (a public or
+non-border forbidden rule, a deny, or a too-general `regExp`), emit no `HTTPRoute` for it
+(never `rules: []`). A private or internal `allowed: false` rule is emitted, so it keeps the
+HTTPRoute. If no Istio resource remains for the whole file, do not create its `-istio.yaml`;
+still wrap the original in the Core guard and add a `needsReview:` entry "`<CR>` produced no
+Istio resources: all rules were omitted."
 
 ### Deny rule processing (`deny: true`)
 
 Legacy `deny: true` let a route override an already-allowed route (e.g. one an OOB configuration
 allowed) with a forced 404 — see [docs/istio/allowed-and-forbidden-routes.md](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md).
-Gateway API has no per-gateway deny rule. **Do not emit the rule at all** — same handling as
-`allowed: false`. Always add `# ⚠ MANUAL REVIEW` (this is a narrower, more surprising case than a
-plain forbidden route, since it was overriding something already allowed elsewhere).
+Gateway API has no per-gateway deny rule. **Omit the rule.** Always add `# ⚠ MANUAL REVIEW`
+(this is a narrower, more surprising case than a plain forbidden route, because it overrides
+something already allowed elsewhere).
 
 Record it in the report under `accessControl.deny[]`, using the same fields as `forbidden[]`
 (`from`, `matchType`, `cr`, `gateways`, optional `methods`). `gateways` is the CR's
@@ -261,14 +270,14 @@ or custom-gateway deny onto the public gateway in this report.
 
   JSON key  Go type          Transformation
   ───────────────────────────────────────────────────────────────────────────────────────
-  prefix    string           → path.type: PathPrefix,        value: <prefix>
-  path      string           → path.type: Exact,             value: <path>
+  prefix    string           → path.type: PathPrefix,        value: <prefix>, matchType prefix
+  path      string           → path.type: PathPrefix,        value: <path>,   matchType prefix
   regExp    string           → reduce to a PathPrefix root, see `regExp reduction` below
   headers   []HeaderMatcher  → matches[].headers[]
 
   Path match type — mutually exclusive, apply first non-empty in this priority:
-    1. prefix  → PathPrefix
-    2. path    → Exact
+    1. prefix  → PathPrefix, matchType prefix
+    2. path    → PathPrefix, matchType prefix
     3. regExp  → PathPrefix root (never RegularExpression — see below)
 
 #### regExp reduction
@@ -400,7 +409,7 @@ so the flag has to be acted on rather than noted.
 | `VirtualService.name` | reused on the same gateway **and this CR emits virtual-service-level headers** | the reused names carry different `addHeaders` / `removeHeaders`; Core Mesh keeps one list, Istio gives each HTTPRoute its own. A CR whose headers are all rule-level does not fire this |
 | `RouteV3.Rule` | `idleTimeout` / `rateLimit` | non-empty / non-nil |
 | `RouteV3.Rule` | `deny: true` | always flagged — rule omitted, see `Deny rule processing (deny: true)` |
-| `RouteV3.Rule` | `allowed: false` on a CR that is attached to public-gateway | rule omitted; check whether a remaining rule and the public-gateway AuthorizationPolicy cover the path. Do not claim the omitted rule is registered |
+| `RouteV3.Rule` | `allowed: false` | source includes `public-gateway-service`, or the route is attached to `public-gateway`: omit the rule and check whether a remaining rule and the public-gateway AuthorizationPolicy cover the path. Do not use this flag for a private, internal, or non-border source |
 | `RouteMatch` | same normalized match, different filters, timeouts, rewrite, or backend | see `regExp reduction` item 7 — both kept |
 | `RouteMatch` | `regExp` reducing to a too-general `PathPrefix` root (`/`, `/api`, `/vN`, `/api/vN`, `/vN/api`) | see `regExp reduction` — rule omitted |
 | `HeaderMatcher` | `invertMatch: true` or `presentMatch: false` | Gateway API has no negated header match; dropping it widens the route |

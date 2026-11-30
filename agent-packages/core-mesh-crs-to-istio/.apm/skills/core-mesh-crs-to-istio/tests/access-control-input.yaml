@@ -88,11 +88,17 @@ spec:
               endpoint: http://billing-service:8080
             rules:
               # Private-only CR — private-gateway and internal-gateway-service only.
-              # public-gateway is withheld until access is verified.
+              # public-gateway is withheld; the report records that under publicAttachment.withheld.
               # Not public-gateway-service, so NOT recorded in accessControl.legacyPublic[].
               - match:
                   prefix: /api/v1/billing/ledger
                 allowed: true
+              # Private-source allowed:false — emitted on private and internal parents,
+              # absent from public-gateway, recorded in forbidden[] with the source gateway.
+              # No omission comment and no private deny.
+              - match:
+                  prefix: /api/v1/billing/ledger/audit
+                allowed: false
 ---
 apiVersion: nc.core.mesh/v3
 kind: RouteConfiguration

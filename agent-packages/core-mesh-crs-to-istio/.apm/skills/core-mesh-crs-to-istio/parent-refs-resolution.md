@@ -66,14 +66,14 @@ spec:
        entry ends in `*`, covers it as a prefix. An `ALLOW` with no `rules` (Cloud-Core
        deny-unless-permit) matches nothing.
     3. If any in-chart `ALLOW` matches, withhold `public-gateway` even when the caller passed
-       `publicGatewayAccess: clear`. Record `needsReview` and name the policy. Attaching the
-       route would make it publicly reachable without a service-owned policy. The pinned
-       example is section 3a of
-       [docs/istio/crs-example.yaml](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/crs-example.yaml).
-    4. If the chart has no matching `ALLOW`, access is still unverified. Project and platform
-       policies often live outside the chart. Withhold `public-gateway` unless input
-       `publicGatewayAccess` is `clear` (the caller checked those policies and confirmed none
-       ALLOW the path).
+       `publicGatewayAccess: clear`. Record `needsReview` and name the policy. The reason is that
+       an in-chart `ALLOW` already covers the path.
+    4. If the chart has no matching `ALLOW`, access is still unverified, because project and
+       platform policies live outside the chart. Section 3a of
+       [docs/istio/crs-example.yaml](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/crs-example.yaml)
+       is the project-level `ALLOW` outside the service chart. Withhold `public-gateway` unless
+       input `publicGatewayAccess` is `clear` (the caller checked those policies and confirmed
+       none ALLOW the path).
     5. Absence of a service-owned policy is not proof the route is unreachable.
     6. Record every withheld route under `publicAttachment.withheld` in the skill report.
 

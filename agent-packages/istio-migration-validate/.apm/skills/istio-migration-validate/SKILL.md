@@ -184,7 +184,7 @@ it never edits or generates anything.
    `accessControlLint.noBackendRules:`; for each flagged rule, add a `needsReview:` entry naming
    the file and rule.
 2. **Leftover regex matches.** Count `matches[].path.type: RegularExpression` occurrences across
-   the same files — generated and migrated routes should all be `PathPrefix`/`Exact` now (see
+   the same files — generated and migrated route paths are `PathPrefix` (see
    `regExp reduction` in
    [`core-mesh-crs-to-istio/route-configuration-mapping.md`](../core-mesh-crs-to-istio/route-configuration-mapping.md)
    and `Step 6a` in [`httproute-from-code/SKILL.md`](../httproute-from-code/SKILL.md)). Record the

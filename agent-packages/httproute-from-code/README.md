@@ -36,13 +36,15 @@ HTTPRoutes from source code. You can also invoke the skill by name against a fil
 or directory, e.g. "run httproute-from-code on internal/routes".
 
 It scans the Go/Java files, extracts the route registrations, reduces them to
-minimal `PathPrefix` roots, groups them (Public/Private/Internal all collapse
-into one gateway group — see
-[`docs/istio/allowed-and-forbidden-routes.md`](../../docs/istio/allowed-and-forbidden-routes.md)),
-sorts rules by path specificity, and writes HTTPRoute CRs to
-`helm-templates/<service>/templates/source-code-httproutes.yaml`. Forbidden
-routes (`Forbidden: true` / `allowed: false`) are never emitted; they are
-recorded in the report for
+minimal `PathPrefix` roots, and groups them. Public routes are registered on
+`public-gateway`, `private-gateway`, and `internal-gateway-service`. Private and
+Internal routes stay on `private-gateway` and `internal-gateway-service` until
+`publicGatewayAccess` is `clear` and no in-chart ALLOW matches (see
+[`docs/istio/allowed-and-forbidden-routes.md`](../../docs/istio/allowed-and-forbidden-routes.md)).
+It sorts rules by path specificity and writes HTTPRoute CRs to
+`helm-templates/<service>/templates/source-code-httproutes.yaml`. Code-registered
+forbidden routes (`Forbidden: true` / `allowed: false`) are the legacy 404 copies.
+They are never emitted; they are recorded in the report for
 [`public-gateway-authz-policy`](../public-gateway-authz-policy). Pass
 `backendRefName` / `backendRefPort` / `routeLabels` to keep the generated
 routes consistent with the declarative and Maven-plugin output.

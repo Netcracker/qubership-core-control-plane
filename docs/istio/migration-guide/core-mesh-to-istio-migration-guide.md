@@ -435,11 +435,13 @@ Use the skill [`httproute-from-code`](../../../agent-packages/httproute-from-cod
    `PathPrefix` roots, and outputs HTTPRoute CRs. Legacy Public routes collapse
    into one gateway-group CR parented to `public-gateway`, `private-gateway` and
    `internal-gateway-service`. Private and Internal routes stay on a separate CR
-   (`<name>-source-code-routes-nonpublic`) without `public-gateway` until effective
-   access is checked (see [allowed-and-forbidden-routes.md](../allowed-and-forbidden-routes.md)).
-   A group with more than 16 output rules is split into numbered objects
-   `<name>-1`, `<name>-2`, and so on, in the same file. `Forbidden: true` /
-   `allowed: false` routes are never emitted.
+   (`<name>-source-code-routes-nonpublic`) without `public-gateway` until
+   `publicGatewayAccess` is `clear` and no in-chart ALLOW matches (see
+   [allowed-and-forbidden-routes.md](../allowed-and-forbidden-routes.md)). Leave
+   `publicGatewayAccess` at `unverified` until that confirmation. A group with more
+   than 16 output rules is split into numbered objects `<name>-1`, `<name>-2`, and
+   so on, in the same file. Code-registered `Forbidden: true` / `allowed: false`
+   routes are never emitted; they are only recorded.
 4. Generated files are saved to `helm-templates/<service name>/templates/source-code-httproutes.yaml`.
 5. Review the summary table printed by the skill. Resolve any errors before continuing.
 6. Commit all generated files to your branch.
@@ -462,10 +464,12 @@ If `routeLabels` is not passed, the skill applies the default label set:
 
 Per [allowed-and-forbidden-routes.md](../allowed-and-forbidden-routes.md), a route that was already
 public is registered on `public-gateway`, `private-gateway` and `internal-gateway-service`. A
-formerly private or internal route stays off `public-gateway` until you have checked the
-AuthorizationPolicies that target it. Legacy `allowed: false` / `deny: true` rules are omitted,
-not registered. Do not forbid those routes on the private gateway. A deny is drafted onto the
-public gateway only when its source gateway was public.
+private or internal route stays off `public-gateway` until you have checked the
+AuthorizationPolicies that target it. An `allowed: false` rule whose source includes
+`public-gateway-service` is omitted. A private or internal `allowed: false` rule stays on the
+private and internal gateways and is recorded with those source gateways. Do not forbid those
+routes on the private gateway. A `deny: true` rule is omitted. A deny is drafted onto the
+public gateway only when its source includes `public-gateway-service`.
 
 Cloud-Core ships a deny-unless-permit `AuthorizationPolicy` for `public-gateway` (`action: ALLOW`
 with no `rules`). A project-level ALLOW can still match a route you attach. **Write the service
@@ -645,10 +649,13 @@ Review these effects before deployment and keep them in the merge description:
   AuthorizationPolicies that target it have been checked. A rerun does not silently rewrite an
   old parent list when the file has consumer edits; use `reconcileParents: true` or edit the
   parents by hand.
-- Path regexes are cut to a prefix at the first path variable and are not emitted. A cut is
-  called out when it conflicts with another rule. Legacy `allowed: false` and `deny: true` rules
-  are omitted instead of registered as 404 routes. The forbidden-route comment asks whether a
-  remaining rule and the public policy cover the path.
+- Route paths are prefix matches. A declarative `regExp` is cut at the first metacharacter,
+  then at the last complete segment. A code-registered route is cut before the first `{var}` or
+  `*` segment. Neither cut emits `RegularExpression`. A non-conflicting cut is recorded, not
+  flagged. Manual review is for a too-general root or the same normalized match with different
+  behavior. An `allowed: false` rule on a public source is omitted, and the comment asks whether
+  a remaining rule and the public policy cover the path. A private or internal source stays on
+  the private and internal gateways. A `deny: true` rule is omitted.
 - Service owners commit generated routes. That includes `source-code-httproutes.yaml` from
   `httproute-from-code` and the Maven plugin's `annotations-httproutes.yaml`. Rebuild or rerun
   the generator when route code or annotations change, then commit the output.

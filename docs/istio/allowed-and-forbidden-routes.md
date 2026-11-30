@@ -29,19 +29,32 @@ Instead:
    that target that gateway. A project-level ALLOW (see [crs-example.yaml](crs-example.yaml)) can
    make a newly attached route publicly reachable even when the service has no policy of its own.
    Absence of a service-owned policy is not proof that the route is unreachable.
-2. Every route should be allowed on the private and internal gateways. Do not forbid a PRIVATE or
+2. Every route is allowed on the private and internal gateways. Do not forbid a PRIVATE or
    INTERNAL route, or an `allowed: false` route, on the private gateway. Those restrictions matter
-   on the public gateway. A legacy `deny: true` may also matter on the gateway it came from,
-   including the private gateway.
+   on the public gateway. An `allowed: false` route whose source is only
+   `private-gateway-service` or `internal-gateway-service` is still registered on the private and
+   internal gateways. A `deny: true` rule is omitted and reviewed on the gateway it came from,
+   including the private gateway. Draft a public DENY only when the source includes
+   `public-gateway-service`.
 3. Cloud-Core brings an AuthorizationPolicy for `public-gateway` that is deny-unless-permit
    (`action: ALLOW` and no rules).
 4. Each microservice brings its own AuthorizationPolicy for `public-gateway` that allows only the
    paths that must be public. Write that policy by hand. A generated draft is a separate step and
    runs only when someone explicitly asks for it.
-5. Forbidden routes are not copied onto the HTTPRoute. The forbidden rule is omitted. Check whether
-   a remaining rule and the public-gateway policy cover that path. Path regexes are not emitted:
-   cut the route at the first path variable and emit a prefix matcher. Highlight that cut when it
-   conflicts with another rule. Otherwise do not ask for a manual review of the cut.
+5. A forbidden route is not copied as a 404 rule. When the source gateways include
+   `public-gateway-service`, or the route is attached to `public-gateway`, omit the HTTPRoute
+   rule. Check whether a remaining rule and the public-gateway policy cover that path. When the
+   source is only `private-gateway-service` or `internal-gateway-service`, register the route on
+   the private and internal gateways, leave `public-gateway` off, and record the path with those
+   source gateways. Do not describe that path as omitted from every gateway, and do not add a
+   private deny. A non-border source (egress, mesh) is recorded with that gateway. Do not describe
+   it as public, and do not move it onto `public-gateway`.
+   Route paths are prefix matches. A declarative `regExp` is cut at the first metacharacter, then
+   at the last complete segment, and emitted as `PathPrefix`. A code-registered route is cut
+   before the first `{var}` or `*` segment and emitted as `PathPrefix`. Neither cut emits
+   `RegularExpression`. Record a non-conflicting cut. Ask for a manual review only when the root
+   is too general (`/`, `/api`, `/vN`, `/api/vN`, or `/vN/api`) or the same normalized match has
+   different behavior.
 
 ### Deny Routes
 

@@ -205,8 +205,14 @@ Run steps in order from the start step. After each: update the log and status ro
    `public-gateway`, including project policies outside the chart
    ([crs-example.yaml](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/crs-example.yaml)
    section 3a). Absence of a policy in this chart is not proof the routes are unreachable. Only
-   when the user confirms no ALLOW matches, re-invoke with `publicGatewayAccess: clear` and
-   `reconcileParents: true`. If an in-chart ALLOW matches, leave the routes off `public-gateway`.
+   when the user confirms no ALLOW matches, re-invoke `core-mesh-crs-to-istio` with
+   `publicGatewayAccess: clear` and `reconcileParents: true`, and re-invoke
+   `httproute-from-code` with `publicGatewayAccess: clear`, the source path, `chartPath`, and
+   `backendRef` and `labels.values` from the CR report, so code-registered private and internal
+   routes can gain the public parent. If `backendRef` or `labels.values` is still unresolved,
+   defer that `httproute-from-code` re-invoke to Step 2.4 and pass `clear` there. Do not pass
+   `clear` to either skill before that confirmation. If an in-chart ALLOW matches, leave the
+   routes off `public-gateway`.
 4. Capture `backendRef` and `labels.values` as described in Step 0.
 
 ### Steps 2.1–2.3 — Build and deployment wiring
@@ -226,7 +232,10 @@ policy.
 ### Step 2.4 — HTTPRoutes from route-registration code
 
 Invoke [`httproute-from-code`](../httproute-from-code/SKILL.md) with the source path, `chartPath`,
-`backendRefName`, `backendRefPort`, `routeLabels`, `interactive: false`. Finding **zero**
+`backendRefName`, `backendRefPort`, `routeLabels`, `interactive: false`, and `publicGatewayAccess`
+set to the same value the Step 1 CR conversion uses. The first conversion leaves it `unverified`.
+Pass `clear` only after the user confirms no ALLOW matches in Step 1. When that confirmation
+already re-invoked this skill with `clear`, reuse that report. Finding **zero**
 code-registered routes is normal (annotation-only Java services); log it under **Skipped**.
 
 - `status: partial` with `microservice-name` → ask the user for the service name and deliver it via

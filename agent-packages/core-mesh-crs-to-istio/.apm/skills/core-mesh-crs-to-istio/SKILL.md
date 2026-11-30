@@ -98,12 +98,12 @@ accessControl:                     # always present, including when every list i
   chartPath: <chartPath>
   # `from` is always a plain path (never a regex): the prefix/path value, or the reduced PathPrefix
   # root of a regExp. `matchType` is prefix | reduced-regexp. Do not record an exact-match type.
-  legacyPublic:                    # routes that used to be reachable from the public gateway
+  legacyPublic:                    # routes reachable from the public gateway
     - from: <path>
       matchType: <prefix|reduced-regexp>
       cr: <RouteConfiguration/Mesh CR name>
       gateways: [<source spec.gateways>]
-  forbidden:                       # allowed:false rules — never emitted, see route-configuration-mapping.md
+  forbidden:                       # allowed:false rules — see route-configuration-mapping.md. Public and non-border sources omit the HTTPRoute rule; a private or internal source still emits it
     - from: <path>
       matchType: <prefix|reduced-regexp>
       cr: <CR name>
@@ -424,14 +424,16 @@ While processing `RouteConfiguration` CRs (Step 4.4), collect the data that feed
 public-gateway `AuthorizationPolicy` recommendation (see
 [`public-gateway-authz-policy`](../public-gateway-authz-policy/SKILL.md)):
 
-1. **`accessControl.legacyPublic[]`** — every rule that is **emitted** (not forbidden, not
-   `deny`) from a CR whose `spec.gateways` includes `public-gateway-service` (a rule that used to
-   be reachable from the public gateway). Record its plain path (a `regExp` is recorded as its
+1. **`accessControl.legacyPublic[]`** — every **emitted** rule that is not `allowed: false` and
+   not `deny: true`, from a CR whose `spec.gateways` includes `public-gateway-service` (a rule
+   reachable from the public gateway). Record its plain path (a `regExp` is recorded as its
    reduced `PathPrefix` root with `matchType: reduced-regexp`), source CR name, and `gateways`.
 2. **`accessControl.forbidden[]`**, **`accessControl.deny[]`**, and
    **`accessControl.regexReductions[]`** — populated while each rule is processed in
    [route-configuration-mapping.md](route-configuration-mapping.md). Do not re-derive them here.
-   Every deny and forbidden entry keeps its source `gateways`.
+   Every deny and forbidden entry keeps its source `gateways`. A private or internal
+   `allowed: false` rule is still emitted on those gateways; recording it in `forbidden[]` does
+   not remove that HTTPRoute rule.
 3. Always write `accessControl`, with `collected: true` and `chartPath`, even when every list is
    empty. An omitted block is an unfinished older inventory, not an empty one. On a follow-up
    run, merge both passes as Step 2 describes before setting `collected: true`.

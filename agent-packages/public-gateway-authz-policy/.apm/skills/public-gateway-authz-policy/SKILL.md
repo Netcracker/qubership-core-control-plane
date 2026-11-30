@@ -39,7 +39,7 @@ Two consequences, to state to the user in plain words:
 |---|---|---|---|
 | `chartPath` | path | yes | Helm chart to search for an existing policy / write the draft into |
 | `codePath` | path | no | Java source root to scan (Step 2) |
-| `accessControl` | object | no | Merged producer `accessControl` blocks. Used only when `collected: true` and `chartPath` matches this chart |
+| `accessControl` | object | no | Merged producer `accessControl` blocks. Accept a passed object only when `collected: true` and `chartPath` equals this chart. A missing `chartPath` is rejected |
 | `routeLabels` | map | no | Labels for the draft resource |
 | `generate` | bool | no | `true` only after the user explicitly insisted on a draft. Default `false` |
 | `interactive` | bool | no | `true` only when a user invokes the skill directly; orchestrators pass `false` |
@@ -101,16 +101,18 @@ Step 2 so the candidates are reported.
 Tie every reused inventory to this chart before using it.
 
 1. Producer inventory, in this order:
-   - If `accessControl` was passed: accept it only when `collected: true` and its `chartPath` is
-     absent or equal to the selected chart. A missing `collected` flag is an older inventory, not
-     an empty one — including a schema-1 report that never had `accessControl`.
+   - If `accessControl` was passed: accept it only when `collected: true` and its `chartPath`
+     equals the selected chart. A missing `chartPath` is rejected, as is a `chartPath` for a
+     different chart. A missing `collected` flag is an older inventory, not an empty one,
+     including a schema-1 report that never had `accessControl`.
    - Otherwise read `.mesh-migration/reports/core-mesh-crs-to-istio.yaml` and
      `httproute-from-code.yaml`. Accept a file only when its top-level `chartPath` equals the
      selected chart and `accessControl.collected` is `true`.
    - If the input or a file fails those checks, set `inventory: rejected` and `status: failed`.
      `needsReview:` "Reports cannot be tied to `<chartPath>`. Re-run core-mesh-crs-to-istio and
-     httproute-from-code on this chart, or pass accessControl with collected: true. Do not treat
-     this as an empty inventory." Do not recommend or draft from the rejected lists.
+     httproute-from-code on this chart, or pass accessControl with collected: true and chartPath
+     equal to this chart. Do not treat this as an empty inventory." Do not recommend or draft
+     from the rejected lists.
    - When both producers have `collected: true` and empty lists, that is a finished empty
      inventory. Set `inventory: accepted` and continue.
 2. From an accepted inventory, copy `legacyPublic[]`, `forbidden[]`, and `deny[]`. Keep `methods`,
