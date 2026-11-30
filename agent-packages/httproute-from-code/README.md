@@ -18,8 +18,11 @@ pick up a new version.
 
 - The [`SKILL.md`](.apm/skills/httproute-from-code/SKILL.md) — how to detect
   route definitions in Go/Java, reduce them to `PathPrefix` roots, and emit one
-  CR for the gateway group (public-gateway, private-gateway,
-  internal-gateway-service) plus one per Mesh/Facade group present.
+  HTTPRoute per gateway group (public routes on public-gateway, private-gateway,
+  and internal-gateway-service; private and internal routes stay off
+  public-gateway until access is checked) plus one per Mesh/Facade group.
+  A group with more than 16 output rules is split into `<name>-1`, `<name>-2`,
+  and so on.
 - The shared `rules[]` ordering procedure lives in its own package,
   [`path-specificity-sorting`](../path-specificity-sorting) (declared as a
   dependency), referenced as a sibling skill once installed.
@@ -33,13 +36,15 @@ HTTPRoutes from source code. You can also invoke the skill by name against a fil
 or directory, e.g. "run httproute-from-code on internal/routes".
 
 It scans the Go/Java files, extracts the route registrations, reduces them to
-minimal `PathPrefix` roots, groups them (Public/Private/Internal all collapse
-into one gateway group — see
-[`docs/istio/allowed-and-forbidden-routes.md`](../../docs/istio/allowed-and-forbidden-routes.md)),
-sorts rules by path specificity, and writes HTTPRoute CRs to
-`helm-templates/<service>/templates/source-code-httproutes.yaml`. Forbidden
-routes (`Forbidden: true` / `allowed: false`) are never emitted; they are
-recorded in the report for
+minimal `PathPrefix` roots, and groups them. Public routes are registered on
+`public-gateway`, `private-gateway`, and `internal-gateway-service`. Private and
+Internal routes stay on `private-gateway` and `internal-gateway-service` until
+`publicGatewayAccess` is `clear` and no in-chart ALLOW matches (see
+[`docs/istio/allowed-and-forbidden-routes.md`](../../docs/istio/allowed-and-forbidden-routes.md)).
+It sorts rules by path specificity and writes HTTPRoute CRs to
+`helm-templates/<service>/templates/source-code-httproutes.yaml`. Code-registered
+forbidden routes (`Forbidden: true` / `allowed: false`) are the legacy 404 copies.
+They are never emitted; they are recorded in the report for
 [`public-gateway-authz-policy`](../public-gateway-authz-policy). Pass
 `backendRefName` / `backendRefPort` / `routeLabels` to keep the generated
 routes consistent with the declarative and Maven-plugin output.

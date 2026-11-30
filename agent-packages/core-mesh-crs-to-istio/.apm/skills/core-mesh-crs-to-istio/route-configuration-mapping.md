@@ -210,59 +210,74 @@ Output:
 ### Forbidden rule processing (`allowed: false`)
 
 Per [docs/istio/allowed-and-forbidden-routes.md](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md),
-Istio's Gateway API has no "allowed but return 404" rule. **Do not emit the rule at all** — no
-`backendRefs`-less rule, no direct-response filter. If every rule in a `RouteV3` (or an entire
-virtualService) is forbidden, omit that `RouteV3`/virtualService's output entirely.
+Istio's Gateway API has no "allowed but return 404" rule. Do not emit a `backendRefs`-less rule
+or a direct-response filter. Restrictions from `allowed: false` apply on the public gateway. Do
+not forbid the route on the private gateway.
 
-Instead, record it in the skill's report under `accessControl.forbidden[]`:
+Record every such rule in the skill's report under `accessControl.forbidden[]`:
 
 - `from`: a **plain path** — the `prefix`/`path` value, or for a `regExp` its reduced `PathPrefix`
-  root (see `regExp reduction`; a reduced root that is too general is not recorded, only flagged).
+  root (see `regExp reduction`; a too-general root is not added to `legacyPublic`, `forbidden`, or
+  `deny`, and is still recorded under `regexReductions` with `conflicts: true`).
   Never put a regex string here: `AuthorizationPolicy` does not understand regex.
-- `matchType`: `prefix`, `exact` (from `path`) or `reduced-regexp`. A `reduced-regexp` entry also
-  gets a `needsReview:` entry, since the reduced root may cover more than the regex did.
+- `matchType`: `prefix` or `reduced-regexp`. A `path` value is recorded as `prefix` too: the old
+  mesh has no exact-match case to special-case. A non-conflicting `reduced-regexp` does not get
+  `needsReview`; a conflicting one does (see `regExp reduction`).
 - `cr`: the source `RouteConfiguration`/`Mesh` CR name.
+- `gateways`: the source `spec.gateways` list, unchanged.
 - `methods`: include **only** when the rule's `match.headers[]` contains a matcher on the
   pseudo-header `:method` (i.e. a legacy method restriction); omit the field otherwise.
 
-If the CR's `spec.gateways` includes **any** of the three border gateway names
-(`public-gateway-service`, `private-gateway-service`, `internal-gateway-service` — all are widened
-to the public gateway, see [parent-refs-resolution.md](parent-refs-resolution.md) PRIORITY 0), add
-one `# ⚠ MANUAL REVIEW` line and a `needsReview:` entry: "Forbidden route `<from>` is now
-registered on public-gateway — make sure the service's public-gateway AuthorizationPolicy does not
-allow this path (if the service has no public endpoints, it needs no policy)." Rules on a non-border gateway (egress, mesh) are
-recorded but not flagged.
+Record `gateways` as the CR's `spec.gateways` list. What you emit depends on that list:
 
-**Nothing left to emit:** if every rule of a `RouteConfiguration` is omitted (forbidden, deny or
-too-general `regExp`), emit no `HTTPRoute` for it (never `rules: []`). If no Istio resource remains
-for the whole file, do not create its `-istio.yaml`; still wrap the original in the Core guard and
-add a `needsReview:` entry "`<CR>` produced no Istio resources: all rules were omitted."
+- Source gateways include `public-gateway-service`, or the route is attached to `public-gateway`:
+  omit the HTTPRoute rule. Add one `# ⚠ MANUAL REVIEW` line and a `needsReview:` entry:
+  "Forbidden rule `<from>` was omitted. Check whether a remaining rule and the public-gateway
+  AuthorizationPolicy cover this path." This is the only `allowed: false` case that gets that
+  review.
+- Source is `private-gateway-service` or `internal-gateway-service` only: emit the rule on
+  `private-gateway` and `internal-gateway-service` (see
+  [parent-refs-resolution.md](parent-refs-resolution.md)). Do not attach `public-gateway`. Record
+  `forbidden[]` with those source gateways. Do not say the path was omitted from every gateway,
+  and do not add a private deny.
+- Non-border source (egress, mesh): omit the rule. Record `forbidden[]` with the source gateway.
+  Do not describe the path as public, and do not move it onto `public-gateway`. Do not add the
+  public-gateway review line above.
+
+**Nothing left to emit:** if every rule of a `RouteConfiguration` is omitted (a public or
+non-border forbidden rule, a deny, or a too-general `regExp`), emit no `HTTPRoute` for it
+(never `rules: []`). A private or internal `allowed: false` rule is emitted, so it keeps the
+HTTPRoute. If no Istio resource remains for the whole file, do not create its `-istio.yaml`;
+still wrap the original in the Core guard and add a `needsReview:` entry "`<CR>` produced no
+Istio resources: all rules were omitted."
 
 ### Deny rule processing (`deny: true`)
 
 Legacy `deny: true` let a route override an already-allowed route (e.g. one an OOB configuration
 allowed) with a forced 404 — see [docs/istio/allowed-and-forbidden-routes.md](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md).
-Gateway API has no per-gateway deny rule. **Do not emit the rule at all** — same handling as
-`allowed: false`. Always add `# ⚠ MANUAL REVIEW` (this is a narrower, more surprising case than a
-plain forbidden route, since it was overriding something already allowed elsewhere).
+Gateway API has no per-gateway deny rule. **Omit the rule.** Always add `# ⚠ MANUAL REVIEW`
+(this is a narrower, more surprising case than a plain forbidden route, because it overrides
+something already allowed elsewhere).
 
 Record it in the report under `accessControl.deny[]`, using the same fields as `forbidden[]`
-(`from`, `matchType`, `cr`, optional `methods`), and a `needsReview:` entry: "Deny route `<from>` — exclude
-this path from the service's public-gateway AuthorizationPolicy (it was overriding an
-already-allowed OOB route)."
+(`from`, `matchType`, `cr`, `gateways`, optional `methods`). `gateways` is the CR's
+`spec.gateways` list — keep the source gateway, including `egress-gateway` or a custom gateway.
+A `needsReview:` entry names that gateway: "Deny route `<from>` applies to `<gateways>`. Draft a
+public-gateway DENY only when the source includes `public-gateway-service`." Do not move an egress
+or custom-gateway deny onto the public gateway in this report.
 
 ### RouteMatch
 
   JSON key  Go type          Transformation
   ───────────────────────────────────────────────────────────────────────────────────────
-  prefix    string           → path.type: PathPrefix,        value: <prefix>
-  path      string           → path.type: Exact,             value: <path>
+  prefix    string           → path.type: PathPrefix,        value: <prefix>, matchType prefix
+  path      string           → path.type: PathPrefix,        value: <path>,   matchType prefix
   regExp    string           → reduce to a PathPrefix root, see `regExp reduction` below
   headers   []HeaderMatcher  → matches[].headers[]
 
   Path match type — mutually exclusive, apply first non-empty in this priority:
-    1. prefix  → PathPrefix
-    2. path    → Exact
+    1. prefix  → PathPrefix, matchType prefix
+    2. path    → PathPrefix, matchType prefix
     3. regExp  → PathPrefix root (never RegularExpression — see below)
 
 #### regExp reduction
@@ -277,21 +292,31 @@ matcher `safeRegexMatch` etc. are unaffected — see HeaderMatcher below). Reduc
    `$`) or templated segment. Everything before the cut, up to the last complete `/`-separated
    segment, becomes the `PathPrefix` value.
 3. Apply `prefixRewrite` (if set) as usual — it is independent of this reduction.
-4. **Too-general root — flag, do not emit:** if the reduced prefix is exactly `/`, `/api`, `/vN`,
-   `/api/vN`, or `/vN/api` (N = one or more digits; case-insensitive; trailing slash ignored), it
-   names no API resource or service and would shadow every other route on the gateway it
-   attaches to. Do not emit the rule. Add `# ⚠ MANUAL REVIEW` quoting the original `regExp` value,
-   and a `needsReview:` entry worded "regExp `<value>` reduces to the too-general prefix
-   `<prefix>` — express it as an Exact/PathPrefix match by hand." This is **not** a forbidden
-   route: do not add it to `accessControl`.
-5. **Specific root — no flag.** Any other reduced prefix is emitted as a normal `PathPrefix` rule.
-   Note the conversion in the chat Output Summary (not `needsReview:`) so the regex-to-prefix
-   narrowing/widening is visible, but it does not block the migration.
-6. **Merge against an existing rule with the same reduced root:** if another rule in the same
-   `RouteV3`/virtualService already emits that exact `PathPrefix` value with the same rewrite and
-   backend, drop the duplicate silently (same rule, same target). If the rewrite or backend
-   differs, keep both and add `# ⚠ MANUAL REVIEW` — the regex conversion is ambiguous and a human
-   must confirm which one is authoritative.
+4. **Too-general root — conflict, do not emit:** if the reduced prefix is exactly `/`, `/api`,
+   `/vN`, `/api/vN`, or `/vN/api` (N = one or more digits; case-insensitive; trailing slash
+   ignored), it names no API resource or service. A broad prefix can match additional requests as
+   a fallback when no higher-precedence rule applies. Do not emit the rule. Add
+   `# ⚠ MANUAL REVIEW` quoting the original `regExp` value, and a `needsReview:` entry worded
+   "regExp `<value>` reduces to the too-general prefix `<prefix>` — express it as a PathPrefix
+   match by hand." This is **not** a forbidden route: do not add it to `legacyPublic` /
+   `forbidden` / `deny`. Still record it under `regexReductions` with `conflicts: true`.
+5. **Specific root.** Any other reduced prefix is emitted as a normal `PathPrefix` rule. Do not
+   add `# ⚠ MANUAL REVIEW` for the cut itself. Record every conversion, conflict or not, under
+   `accessControl.regexReductions`:
+   `cr`, `sourceRule` (virtualService name and rule index), `original` (the `regExp` text),
+   `replacement` (`PathPrefix` value). Set `conflicts: false` unless item 4 or item 7 applies.
+   The orchestrator copies this list into the migration log. A non-conflicting cut is not a
+   manual-review item.
+6. **Equivalent rules:** drop a rule only when the normalized match and the behavior are the same.
+   Normalized match = path type + value, header matches, and query matches. Behavior = filters
+   (header modifiers, URLRewrite, and any other filter), `timeouts`, rewrite, and `backendRefs`.
+   Drop that duplicate silently. Different headers or query matches are distinct matches: keep
+   both, with no flag.
+7. **Same normalized match, different behavior:** keep both rules. Add `# ⚠ MANUAL REVIEW` and a
+   `needsReview:` entry naming the path and the fields that differ (filters, timeouts, rewrite,
+   or backend). Dropping either rule would change which requests are routed or which filters run.
+   When a `regExp` reduction produced the shared match, set that `regexReductions` entry's
+   `conflicts: true`. This is the conflict the cut must highlight.
 
 ---
 
@@ -384,8 +409,8 @@ so the flag has to be acted on rather than noted.
 | `VirtualService.name` | reused on the same gateway **and this CR emits virtual-service-level headers** | the reused names carry different `addHeaders` / `removeHeaders`; Core Mesh keeps one list, Istio gives each HTTPRoute its own. A CR whose headers are all rule-level does not fire this |
 | `RouteV3.Rule` | `idleTimeout` / `rateLimit` | non-empty / non-nil |
 | `RouteV3.Rule` | `deny: true` | always flagged — rule omitted, see `Deny rule processing (deny: true)` |
-| `RouteV3.Rule` | `allowed: false` on a CR with any border gateway | rule omitted; the path is now reachable on public-gateway unless the AuthorizationPolicy excludes it |
-| `RouteMatch` | `regExp` reduced to a specific root that conflicts with an existing rule (different rewrite/backend) | see `regExp reduction` item 6 — both kept |
+| `RouteV3.Rule` | `allowed: false` | source includes `public-gateway-service`, or the route is attached to `public-gateway`: omit the rule and check whether a remaining rule and the public-gateway AuthorizationPolicy cover the path. Do not use this flag for a private, internal, or non-border source |
+| `RouteMatch` | same normalized match, different filters, timeouts, rewrite, or backend | see `regExp reduction` item 7 — both kept |
 | `RouteMatch` | `regExp` reducing to a too-general `PathPrefix` root (`/`, `/api`, `/vN`, `/api/vN`, `/vN/api`) | see `regExp reduction` — rule omitted |
 | `HeaderMatcher` | `invertMatch: true` or `presentMatch: false` | Gateway API has no negated header match; dropping it widens the route |
 | `HeaderMatcher` | `rangeMatch` | numeric range has no Gateway API equivalent |
