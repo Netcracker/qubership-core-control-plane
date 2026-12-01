@@ -1250,10 +1250,12 @@ Open **Envoy Table** → **Overview** → **Envoy upstream TLS certificate expir
 
 | Column | Meaning |
 |--------|---------|
-| Gateway pod | The Envoy pod that reported the expiry. |
+| Gateway pod | The full name of the Envoy pod that reported the expiry in the selected namespace. |
 | Upstream cluster | The Envoy upstream that uses the TLS configuration. |
-| Expires | The expiration date and time in the dashboard timezone. |
-| Days left | Days from the end of the selected time range to expiry. A negative value means the certificate has expired. |
+| Expires | The expiration date and time with the dashboard timezone's UTC offset. |
+| Days left | Days from the end of the selected time range to expiry, rounded down to a whole day. A negative value means the certificate has expired. |
+
+In **Days left**, a red cell indicates expiry, yellow indicates fewer than 30 days remaining, and green indicates 30 days or more remaining.
 
 The table uses `envoy_cluster_ssl_certificate_expiration_unix_time_seconds` from the Core Mesh gateway's `/stats/prometheus` endpoint. The Control Plane Helm chart provisions the dashboard when `MONITORING_ENABLED=true`. Prometheus must scrape the selected gateway, and Envoy must have loaded the TLS configuration for the upstream.
 

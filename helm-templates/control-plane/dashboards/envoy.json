@@ -1660,12 +1660,45 @@
         "defaults": {},
         "overrides": [
           {
+            "matcher": { "id": "byName", "options": "Gateway pod" },
+            "properties": [
+              { "id": "custom.width", "value": 200 },
+              { "id": "custom.wrapText", "value": true }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Upstream cluster" },
+            "properties": [
+              { "id": "custom.minWidth", "value": 360 },
+              { "id": "custom.wrapText", "value": true }
+            ]
+          },
+          {
             "matcher": { "id": "byName", "options": "Expires" },
-            "properties": [{ "id": "unit", "value": "dateTimeAsIso" }]
+            "properties": [
+              { "id": "unit", "value": "time:YYYY-MM-DD HH:mm:ss Z" },
+              { "id": "custom.width", "value": 215 }
+            ]
           },
           {
             "matcher": { "id": "byName", "options": "Days left" },
-            "properties": [{ "id": "decimals", "value": 1 }]
+            "properties": [
+              { "id": "decimals", "value": 0 },
+              { "id": "custom.width", "value": 104 },
+              { "id": "color", "value": { "mode": "thresholds" } },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "color": "#bf1b00", "value": null },
+                    { "color": "#f2cc0c", "value": 0 },
+                    { "color": "#629e51", "value": 30 }
+                  ]
+                }
+              },
+              { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic", "applyToRow": false } }
+            ]
           }
         ]
       },
@@ -1677,6 +1710,7 @@
       },
       "id": 151,
       "options": {
+        "cellHeight": "auto",
         "showHeader": true,
         "sortBy": [{ "displayName": "Expires", "desc": false }]
       },
@@ -1689,7 +1723,7 @@
           "refId": "A"
         },
         {
-          "expr": "(min by (pod, envoy_cluster_name, envoy_tls_certificate) (envoy_cluster_ssl_certificate_expiration_unix_time_seconds{namespace=\"$namespace\", container=\"$service_name\", pod=~\"${pod_name:regex}\"} < 253402300800) - time()) / 86400",
+          "expr": "floor((min by (pod, envoy_cluster_name, envoy_tls_certificate) (envoy_cluster_ssl_certificate_expiration_unix_time_seconds{namespace=\"$namespace\", container=\"$service_name\", pod=~\"${pod_name:regex}\"} < 253402300800) - time()) / 86400)",
           "format": "table",
           "instant": true,
           "range": false,
