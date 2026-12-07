@@ -20,13 +20,15 @@ Follow this guide to enroll namespace into Istio Ambient Mesh: [namespace enroll
 
 All namespaces of the same Composite Deployment must be enrolled into the mesh simultaneously.
 
-### Cloud-Core
+### Environment Migration to Istio
 
 Cloud-Core supports Istio since version 10.4.x (release 27.1).
 
-Migration of the existing environment to Istio must be performed via 2 sequentual deployment sessions:
-1. Deploy Cloud-Core 9.27.2+ with parameter `SERVICE_MESH_TYPE=Istio`;
-2. Deploy other migrated apps.
+Migration of the existing namespace to Istio must be performed via 2 sequential deployment waves:
+1. Deploy Cloud-Core 10.4+ with parameter `SERVICE_MESH_TYPE=Istio`;
+2. Deploy all the other migrated apps with parameter `SERVICE_MESH_TYPE=Istio`. All apps in this namespace must be adapted to Istio, otherwise they will not work.
+
+Composite Deployment baseline namespace must be migrated to Istio first. Satellite namespaces with different SERVICE_MESH_TYPE (`Core` or `Istio`) may co-exist.
 
 ## Service Migration
 
