@@ -119,15 +119,15 @@ func (c *DebugCallbacks) OnDeltaStreamOpen(ctx2 context.Context, i int64, s stri
 	return nil
 }
 
-func (c *DebugCallbacks) OnDeltaStreamClosed(i int64, node *v3core.Node) {
+func (c *DebugCallbacks) OnDeltaStreamClosed(context.Context, int64, *v3core.Node) {
 	// nothing to do
 }
 
-func (c *DebugCallbacks) OnStreamDeltaRequest(i int64, request *v3discoveryservice.DeltaDiscoveryRequest) error {
+func (c *DebugCallbacks) OnStreamDeltaRequest(context.Context, int64, *v3discoveryservice.DeltaDiscoveryRequest) error {
 	return nil
 }
 
-func (c *DebugCallbacks) OnStreamDeltaResponse(i int64, request *v3discoveryservice.DeltaDiscoveryRequest, response *v3discoveryservice.DeltaDiscoveryResponse) {
+func (c *DebugCallbacks) OnStreamDeltaResponse(context.Context, int64, *v3discoveryservice.DeltaDiscoveryRequest, *v3discoveryservice.DeltaDiscoveryResponse) {
 	// nothing to do
 }
 
@@ -135,11 +135,11 @@ func (c *DebugCallbacks) OnStreamOpen(context.Context, int64, string) error {
 	return nil
 }
 
-func (c *DebugCallbacks) OnStreamClosed(int64, *v3core.Node) {
+func (c *DebugCallbacks) OnStreamClosed(context.Context, int64, *v3core.Node) {
 	// nothing to do
 }
 
-func (c *DebugCallbacks) OnStreamRequest(version int64, request *v3discoveryservice.DiscoveryRequest) error {
+func (c *DebugCallbacks) OnStreamRequest(context.Context, int64, *v3discoveryservice.DiscoveryRequest) error {
 	return nil
 }
 
