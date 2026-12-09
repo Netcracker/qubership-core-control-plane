@@ -6,12 +6,21 @@ import (
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/clustering"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/com9n"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
+	"sync/atomic"
+	"time"
 )
 
 var log = logging.GetLogger("health")
 
+// receiverGracePeriod is how long a Slave may stay without a running receiver before liveness fails
+// (a variable, so tests can shorten it).
+var receiverGracePeriod = 3 * time.Minute
+
 type HealthService struct {
 	com9nCfg com9n.IConfigurator
+	// receiverMissingSince is the time (unix nanos) since which the probe sees a Slave without a running
+	// receiver, 0 if it does not.
+	receiverMissingSince atomic.Int64
 }
 
 func NewHealthService(com9nCfg com9n.IConfigurator) *HealthService {
@@ -116,5 +125,15 @@ func (s *HealthService) CheckLiveness() Health {
 		}
 		return Health{Status: Problem, Errors: strErrs, Role: clustering.CurrentNodeState.GetRole()}
 	}
-	return Health{Status: Up, Role: clustering.CurrentNodeState.GetRole()}
+	role := clustering.CurrentNodeState.GetRole()
+	if role == clustering.Slave && s.com9nCfg != nil && !s.com9nCfg.IsReceiverStarted() {
+		s.receiverMissingSince.CompareAndSwap(0, time.Now().UnixNano())
+		if missing := time.Since(time.Unix(0, s.receiverMissingSince.Load())); missing > receiverGracePeriod {
+			log.Errorf("Slave has no running receiver of master data for %v", missing)
+			return Health{Status: Problem, Role: role, Details: "Receiver data from master is not active"}
+		}
+	} else {
+		s.receiverMissingSince.Store(0)
+	}
+	return Health{Status: Up, Role: role}
 }

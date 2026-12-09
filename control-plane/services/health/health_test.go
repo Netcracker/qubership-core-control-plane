@@ -5,6 +5,7 @@ import (
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/clustering"
 	"github.com/stretchr/testify/assert"
 	"testing"
+	"time"
 )
 
 func Test_CheckReadiness_MasterNotReadyAndNoDataLoaded_NotReady(t *testing.T) {
@@ -131,4 +132,37 @@ func Test_CheckLiveness_HasMaterInitError_Up(t *testing.T) {
 	result := service.CheckLiveness()
 	assert.Equal(t, Up, result.Status)
 	assert.Equal(t, clustering.Master, result.Role)
+}
+
+func Test_CheckLiveness_SlaveWithoutReceiver(t *testing.T) {
+	clustering.CleanFatalErrors()
+	oldGrace := receiverGracePeriod
+	receiverGracePeriod = 50 * time.Millisecond
+	defer func() { receiverGracePeriod = oldGrace }()
+
+	configurator := &ConfiguratorMock{false}
+	service := NewHealthService(configurator)
+	clustering.CurrentNodeState.ChangeNodeState(clustering.NodeInfo{}, clustering.Slave)
+
+	// the receiver may still be starting: no problem yet
+	assert.Equal(t, Up, service.CheckLiveness().Status)
+
+	// the receiver is still missing after the grace period: liveness must fail
+	time.Sleep(100 * time.Millisecond)
+	result := service.CheckLiveness()
+	assert.Equal(t, Problem, result.Status)
+	assert.Equal(t, clustering.Slave, result.Role)
+
+	// the receiver started: the node is alive again
+	configurator.IsStarted = true
+	assert.Equal(t, Up, service.CheckLiveness().Status)
+
+	// the receiver is lost again: the grace period starts from scratch
+	configurator.IsStarted = false
+	assert.Equal(t, Up, service.CheckLiveness().Status)
+
+	// a master has no receiver and must never be reported because of it
+	clustering.CurrentNodeState.ChangeNodeState(clustering.NodeInfo{}, clustering.Master)
+	time.Sleep(100 * time.Millisecond)
+	assert.Equal(t, Up, service.CheckLiveness().Status)
 }
