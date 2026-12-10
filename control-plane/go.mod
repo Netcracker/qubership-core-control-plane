@@ -27,12 +27,12 @@ require (
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/mustafaturan/bus/v3 v3.0.3
 	github.com/mustafaturan/monoton/v3 v3.0.0
-	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.0
-	github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3 v3.9.0
-	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.0
-	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.0
+	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.1
+	github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3 v3.9.1
+	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.1
+	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.1
 	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.0
-	github.com/netcracker/qubership-core-lib-go-stomp-websocket/v3 v3.7.0
+	github.com/netcracker/qubership-core-lib-go-stomp-websocket/v3 v3.7.1
 	github.com/netcracker/qubership-core-lib-go/v3 v3.16.1
 	github.com/pkg/errors v0.9.1
 	github.com/prometheus/client_golang v1.25.0
@@ -125,7 +125,7 @@ require (
 	github.com/molecule-man/go-brrr v1.3.2-0.20261101111244-7f3bd1ff320b // indirect
 	github.com/morikuni/aec v1.1.0 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
-	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3 v3.0.0-20261210061849-3f5aa0729a89
+	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3 v3.0.0
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/openzipkin/zipkin-go v0.4.3 // indirect
@@ -151,7 +151,7 @@ require (
 	go.opentelemetry.io/contrib/propagators/b3 v1.48.0 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.45.0 // indirect
-	go.opentelemetry.io/otel/exporters/zipkin v1.47.0 // indirect
+	go.opentelemetry.io/otel/exporters/zipkin v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
