@@ -263,8 +263,14 @@ func saveInSeparateGoroutine(t *testing.T, wg *sync.WaitGroup, i int, mockDao *I
 
 // read and test data
 func loopReadInTransaction(t *testing.T, storage *InMemRepo, signal chan bool, iterNumber int) {
-	signal <- true
+	// A nil signal is never received; block here and do not open a transaction.
+	// readInSeparateGoroutine relies on that to skip these extra readers.
+	if signal == nil {
+		signal <- true
+	}
 	err := storage.WithRTx(func(dao Repository) error {
+		// Ready only after ReadTx, so writers start against an established snapshot.
+		signal <- true
 		for {
 			checkNumberOfEntities(t, dao, iterNumber)
 			checkData(t, dao, iterNumber)
