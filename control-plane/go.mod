@@ -31,9 +31,9 @@ require (
 	github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3 v3.9.0
 	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.0
 	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.0
-	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.12.1-0.20261207111447-d229f66fc698
+	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.0
 	github.com/netcracker/qubership-core-lib-go-stomp-websocket/v3 v3.7.0
-	github.com/netcracker/qubership-core-lib-go/v3 v3.16.0
+	github.com/netcracker/qubership-core-lib-go/v3 v3.16.1
 	github.com/pkg/errors v0.9.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/puzpuzpuz/xsync/v3 v3.5.1
@@ -82,11 +82,11 @@ require (
 	github.com/go-openapi/jsonreference v0.20.2 // indirect
 	github.com/go-openapi/spec v0.20.4 // indirect
 	github.com/go-openapi/swag v0.22.3 // indirect
-	github.com/go-pkgz/expirable-cache/v3 v3.2.0 // indirect
+	github.com/go-pkgz/expirable-cache/v3 v3.2.1 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/gofiber/fiber/v3 v3.7.0
 	github.com/gofiber/utils/v2 v2.6.6
-	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/btree v1.1.3 // indirect
 	github.com/hashicorp/consul/api v1.35.1 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
