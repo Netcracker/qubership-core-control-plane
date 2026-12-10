@@ -136,12 +136,9 @@ func Test_CheckLiveness_HasMaterInitError_Up(t *testing.T) {
 
 func Test_CheckLiveness_SlaveWithoutReceiver(t *testing.T) {
 	clustering.CleanFatalErrors()
-	oldGrace := receiverGracePeriod
-	receiverGracePeriod = 50 * time.Millisecond
-	defer func() { receiverGracePeriod = oldGrace }()
-
 	configurator := &ConfiguratorMock{false}
 	service := NewHealthService(configurator)
+	service.receiverGracePeriod = 50 * time.Millisecond
 	clustering.CurrentNodeState.ChangeNodeState(clustering.NodeInfo{}, clustering.Slave)
 
 	// the receiver may still be starting: no problem yet
@@ -152,10 +149,14 @@ func Test_CheckLiveness_SlaveWithoutReceiver(t *testing.T) {
 	result := service.CheckLiveness()
 	assert.Equal(t, Problem, result.Status)
 	assert.Equal(t, clustering.Slave, result.Role)
+	assert.True(t, service.receiverMissingLogged.Load(), "the problem is logged once the grace period is crossed")
+	assert.Equal(t, Problem, service.CheckLiveness().Status, "the following probes keep failing")
 
-	// the receiver started: the node is alive again
+	// the receiver started: the node is alive again and the state is cleared
 	configurator.IsStarted = true
 	assert.Equal(t, Up, service.CheckLiveness().Status)
+	assert.Zero(t, service.receiverMissingSince.Load())
+	assert.False(t, service.receiverMissingLogged.Load())
 
 	// the receiver is lost again: the grace period starts from scratch
 	configurator.IsStarted = false

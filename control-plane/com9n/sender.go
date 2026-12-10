@@ -52,12 +52,13 @@ func (s *DataSender) StartSending(info clustering.NodeInfo) error {
 				if s.changes > 0 {
 					if s.snapshotPublisher.HasSubscribers() {
 						snapshot, _ := s.storage.Backup()
-						err := s.snapshotPublisher.Publish(Topic, snapshot)
-						if err != nil {
-							log.Error("Sending snapshot caused error: %v", err)
+						if err := s.snapshotPublisher.Publish(Topic, snapshot); err != nil {
+							// keep the changes counter: the next tick sends the snapshot again
+							log.Errorf("Sending snapshot caused error: %v", err)
+						} else {
+							log.Debug("In-memory snapshot has been sent successfully")
+							atomic.StoreInt32(&s.changes, 0)
 						}
-						log.Debug("In-memory snapshot has been sent successfully")
-						atomic.StoreInt32(&s.changes, 0)
 					} else {
 						log.Debugf("There is no subscribers on snapshot. Do nothing.")
 					}

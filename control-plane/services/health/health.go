@@ -12,20 +12,25 @@ import (
 
 var log = logging.GetLogger("health")
 
-// receiverGracePeriod is how long a Slave may stay without a running receiver before liveness fails
-// (a variable, so tests can shorten it).
-var receiverGracePeriod = 3 * time.Minute
+// defaultReceiverGracePeriod is how long a Slave may stay without a running receiver before liveness fails.
+const defaultReceiverGracePeriod = 3 * time.Minute
 
 type HealthService struct {
 	com9nCfg com9n.IConfigurator
+	// receiverGracePeriod is how long a Slave may stay without a running receiver before liveness fails
+	receiverGracePeriod time.Duration
 	// receiverMissingSince is the time (unix nanos) since which the probe sees a Slave without a running
 	// receiver, 0 if it does not.
 	receiverMissingSince atomic.Int64
+	// receiverMissingLogged is set when the grace period was crossed and reported in the log, so that
+	// the repeated probes do not repeat the message. It is cleared together with receiverMissingSince.
+	receiverMissingLogged atomic.Bool
 }
 
 func NewHealthService(com9nCfg com9n.IConfigurator) *HealthService {
 	return &HealthService{
-		com9nCfg: com9nCfg,
+		com9nCfg:            com9nCfg,
+		receiverGracePeriod: defaultReceiverGracePeriod,
 	}
 }
 
@@ -128,12 +133,15 @@ func (s *HealthService) CheckLiveness() Health {
 	role := clustering.CurrentNodeState.GetRole()
 	if role == clustering.Slave && s.com9nCfg != nil && !s.com9nCfg.IsReceiverStarted() {
 		s.receiverMissingSince.CompareAndSwap(0, time.Now().UnixNano())
-		if missing := time.Since(time.Unix(0, s.receiverMissingSince.Load())); missing > receiverGracePeriod {
-			log.Errorf("Slave has no running receiver of master data for %v", missing)
+		if missing := time.Since(time.Unix(0, s.receiverMissingSince.Load())); missing > s.receiverGracePeriod {
+			if s.receiverMissingLogged.CompareAndSwap(false, true) {
+				log.Errorf("Slave has no running receiver of master data for %v, liveness probe fails", missing)
+			}
 			return Health{Status: Problem, Role: role, Details: "Receiver data from master is not active"}
 		}
 	} else {
 		s.receiverMissingSince.Store(0)
+		s.receiverMissingLogged.Store(false)
 	}
 	return Health{Status: Up, Role: role}
 }
