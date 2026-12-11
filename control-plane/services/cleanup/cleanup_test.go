@@ -1,13 +1,16 @@
 package cleanup
 
 import (
+	"fmt"
 	"github.com/google/uuid"
 	"github.com/hashicorp/go-memdb"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/dao"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/domain"
+	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/event/events"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/ram"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/services/entity"
 	"github.com/stretchr/testify/assert"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -161,4 +164,97 @@ func (generator *idGeneratorMock) Generate(uniqEntity domain.Unique) error {
 		uniqEntity.SetId(atomic.AddInt32(&generator.seq, 1))
 	}
 	return nil
+}
+
+// publishRecorder records the node groups for which change events were published and can
+// simulate a delivery failure for a single node group
+type publishRecorder struct {
+	failFor string
+	mu      sync.Mutex
+	groups  []string
+}
+
+func (p *publishRecorder) Publish(topic string, data interface{}) error {
+	event, ok := data.(*events.ChangeEvent)
+	if !ok {
+		return fmt.Errorf("unexpected event type %T", data)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.groups = append(p.groups, event.NodeGroup)
+	if event.NodeGroup == p.failFor {
+		return fmt.Errorf("simulated delivery failure")
+	}
+	return nil
+}
+
+func (p *publishRecorder) Shutdown() {}
+
+func (p *publishRecorder) nodeGroups() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.groups...)
+}
+
+func TestCleanupRoutes_PublishesEveryNodeGroup(t *testing.T) {
+	localDevNamespace := "192.168.0.1" + localDevNamespacePostfix
+	localDevRoute := constructRoute(1, localDevNamespace, namespaceHeader)
+
+	entityService := entity.NewService("v1")
+	callback := func([]memdb.Change) error {
+		return nil
+	}
+	inMemoryDao := dao.NewInMemDao(ram.NewStorage(), &idGeneratorMock{}, []func([]memdb.Change) error{callback})
+	_, _ = inMemoryDao.WithWTx(func(dao dao.Repository) error {
+		assert.Nil(t, dao.SaveDeploymentVersion(&domain.DeploymentVersion{Version: "v1", Stage: domain.ActiveStage}))
+		assert.Nil(t, entityService.PutRoutes(dao, []*domain.Route{localDevRoute}))
+		assert.Nil(t, dao.SaveNodeGroup(&domain.NodeGroup{Name: "ng-1"}))
+		assert.Nil(t, dao.SaveNodeGroup(&domain.NodeGroup{Name: "ng-2"}))
+		return nil
+	})
+
+	publisher := &publishRecorder{}
+	var cleanupService RoutesCleanupService = localDevCleanupService{
+		dao:           inMemoryDao,
+		eventBus:      publisher,
+		entityService: entityService,
+	}
+
+	err := cleanupService.CleanupRoutes()
+	assert.Nil(t, err)
+	assert.Equal(t, []string{"ng-1", "ng-2"}, publisher.nodeGroups(), "every node group gets the change event")
+}
+
+// a failed publish for one node group must not leave the other groups' updates unqueued for
+// their healthy consumers: the route deletions and the Envoy version updates of all groups are
+// already committed when the publishing starts
+func TestCleanupRoutes_PublishesEveryNodeGroupBeforeReturningError(t *testing.T) {
+	localDevNamespace := "192.168.0.1" + localDevNamespacePostfix
+	localDevRoute := constructRoute(1, localDevNamespace, namespaceHeader)
+
+	entityService := entity.NewService("v1")
+	callback := func([]memdb.Change) error {
+		return nil
+	}
+	inMemoryDao := dao.NewInMemDao(ram.NewStorage(), &idGeneratorMock{}, []func([]memdb.Change) error{callback})
+	_, _ = inMemoryDao.WithWTx(func(dao dao.Repository) error {
+		assert.Nil(t, dao.SaveDeploymentVersion(&domain.DeploymentVersion{Version: "v1", Stage: domain.ActiveStage}))
+		assert.Nil(t, entityService.PutRoutes(dao, []*domain.Route{localDevRoute}))
+		assert.Nil(t, dao.SaveNodeGroup(&domain.NodeGroup{Name: "ng-1"}))
+		assert.Nil(t, dao.SaveNodeGroup(&domain.NodeGroup{Name: "ng-2"}))
+		return nil
+	})
+
+	publisher := &publishRecorder{failFor: "ng-1"} // the first group fails, it must not stop the rest
+	var cleanupService RoutesCleanupService = localDevCleanupService{
+		dao:           inMemoryDao,
+		eventBus:      publisher,
+		entityService: entityService,
+	}
+
+	err := cleanupService.CleanupRoutes()
+	assert.Error(t, err, "the failed publish of ng-1 must be reported")
+	assert.Contains(t, err.Error(), "ng-1")
+	assert.Equal(t, []string{"ng-1", "ng-2"}, publisher.nodeGroups(),
+		"every node group must be attempted before the errors are returned")
 }

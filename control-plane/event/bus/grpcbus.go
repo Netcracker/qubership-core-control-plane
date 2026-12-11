@@ -54,7 +54,27 @@ type gRPCChannelMsg struct {
 var ErrConnGracefullyClosed = errors.New("bus: gRPC server gracefully closed connection")
 var ErrSubscriberIsShutDown = errors.New("bus: gRPC subscriber is already shut down")
 
+// ErrSubscriberNotNotified is returned by Publish when some subscribers did not accept the event in time.
+var ErrSubscriberNotNotified = errors.New("bus: event was not delivered to some gRPC subscribers")
+
 var getNodeMetadataFunc = GetMetadataWithNodeId
+
+var (
+	// subscriberSendTimeout limits how long a send to a subscriber channel may block
+	subscriberSendTimeout = 2 * time.Second
+	// gracefulStopTimeout limits how long the gRPC server may stop gracefully before it is stopped forcibly
+	gracefulStopTimeout = 5 * time.Second
+)
+
+// sendToSubscriber reports whether ch accepted msg in time, a channel nobody reads must not block the caller forever
+func sendToSubscriber(ch chan gRPCChannelMsg, msg gRPCChannelMsg) bool {
+	select {
+	case ch <- msg:
+		return true
+	case <-time.After(subscriberSendTimeout):
+		return false
+	}
+}
 
 func NewEventBusServerImpl(chanBuffer int, storage data.RestorableStorage) *EventBusServerImpl {
 	masterImpl := EventBusServerImpl{
@@ -202,15 +222,20 @@ func (p *GRPCBusPublisher) Publish(topic string, data interface{}) error {
 			log.Errorf("Failed to marshall data %v to protobuf: %v", data, err)
 			return err
 		}
+		failed := 0
 		p.serviceImpl.subs.ForEachSubInTopic(topic, func(sub interface{}) bool {
 			log.Debugf("Notifying sub on topic %v", topic)
-			sub.(chan gRPCChannelMsg) <- gRPCChannelMsg{
-				terminal: false,
-				event:    marshalledData,
+			if sendToSubscriber(sub.(chan gRPCChannelMsg), gRPCChannelMsg{terminal: false, event: marshalledData}) {
+				log.Debugf("Sub on topic %v was notified", topic)
+			} else {
+				log.Warnf("Sub on topic %v did not accept the event within %v", topic, subscriberSendTimeout)
+				failed++
 			}
-			log.Debugf("Sub on topic %v was notified", topic)
-			return true
+			return true // the other subscribers still get the event
 		})
+		if failed > 0 {
+			return fmt.Errorf("%w: topic %s, %d subscriber(s)", ErrSubscriberNotNotified, topic, failed)
+		}
 	} else {
 		log.Debugf("Attempt to publish data to topic '%v' when gRPC publisher inactive", topic)
 	}
@@ -220,7 +245,17 @@ func (p *GRPCBusPublisher) Publish(topic string, data interface{}) error {
 func (p *GRPCBusPublisher) Shutdown() {
 	if p.active {
 		p.sendTerminalEvent()
-		p.gRPCServer.GracefulStop()
+		stopped := make(chan struct{})
+		go func() {
+			p.gRPCServer.GracefulStop()
+			close(stopped)
+		}()
+		select {
+		case <-stopped:
+		case <-time.After(gracefulStopTimeout):
+			log.Warnf("Graceful stop did not finish within %v, stopping forcibly", gracefulStopTimeout)
+			p.gRPCServer.Stop()
+		}
 		p.active = false
 	} else {
 		log.Warnf("Attempt to shutdown inactive gRPC publisher")
@@ -231,7 +266,9 @@ func (p *GRPCBusPublisher) sendTerminalEvent() {
 	p.serviceImpl.subs.ForEach(func(topic string, msgChanSlice []interface{}) bool {
 		for _, msgChan := range msgChanSlice {
 			// send terminal event to each subscription channel
-			msgChan.(chan gRPCChannelMsg) <- gRPCChannelMsg{terminal: true}
+			if !sendToSubscriber(msgChan.(chan gRPCChannelMsg), gRPCChannelMsg{terminal: true}) {
+				log.Warnf("Terminal event was not accepted by a subscriber on topic %v", topic)
+			}
 		}
 		return true
 	})

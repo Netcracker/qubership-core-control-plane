@@ -6,17 +6,36 @@ import (
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/clustering"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/com9n"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
+	"sync"
+	"time"
 )
 
 var log = logging.GetLogger("health")
 
+// defaultReceiverGracePeriod is how long a Slave may stay without a running receiver before liveness fails.
+const defaultReceiverGracePeriod = 3 * time.Minute
+
 type HealthService struct {
 	com9nCfg com9n.IConfigurator
+	// receiverGracePeriod is how long a Slave may stay without a running receiver before liveness fails
+	receiverGracePeriod time.Duration
+	// livenessMu serializes the receiver observation in CheckLiveness with the updates of
+	// receiverMissingSince/receiverMissingLogged, so a concurrent probe cannot clear the timer
+	// between another probe's initialization and its read.
+	livenessMu sync.Mutex
+	// receiverMissingSince is the time since which the probe sees a Slave without a running
+	// receiver, the zero time if it does not. Accessed under livenessMu.
+	receiverMissingSince time.Time
+	// receiverMissingLogged is set when the grace period was crossed and reported in the log, so that
+	// the repeated probes do not repeat the message. It is cleared together with receiverMissingSince.
+	// Accessed under livenessMu.
+	receiverMissingLogged bool
 }
 
 func NewHealthService(com9nCfg com9n.IConfigurator) *HealthService {
 	return &HealthService{
-		com9nCfg: com9nCfg,
+		com9nCfg:            com9nCfg,
+		receiverGracePeriod: defaultReceiverGracePeriod,
 	}
 }
 
@@ -116,5 +135,26 @@ func (s *HealthService) CheckLiveness() Health {
 		}
 		return Health{Status: Problem, Errors: strErrs, Role: clustering.CurrentNodeState.GetRole()}
 	}
-	return Health{Status: Up, Role: clustering.CurrentNodeState.GetRole()}
+	role := clustering.CurrentNodeState.GetRole()
+	// the receiver observation and the timer update are one serialized unit: between
+	// IsReceiverStarted and the read of receiverMissingSince no other probe may clear the timer,
+	// otherwise the elapsed time would be computed from the zero time
+	s.livenessMu.Lock()
+	defer s.livenessMu.Unlock()
+	if role == clustering.Slave && s.com9nCfg != nil && !s.com9nCfg.IsReceiverStarted() {
+		if s.receiverMissingSince.IsZero() {
+			s.receiverMissingSince = time.Now()
+		}
+		if missing := time.Since(s.receiverMissingSince); missing > s.receiverGracePeriod {
+			if !s.receiverMissingLogged {
+				s.receiverMissingLogged = true
+				log.Errorf("Slave has no running receiver of master data for %v, liveness probe fails", missing)
+			}
+			return Health{Status: Problem, Role: role, Details: "Receiver data from master is not active"}
+		}
+	} else {
+		s.receiverMissingSince = time.Time{}
+		s.receiverMissingLogged = false
+	}
+	return Health{Status: Up, Role: role}
 }
