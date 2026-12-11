@@ -32,7 +32,7 @@ require (
 	github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3 v3.9.1
 	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.1
 	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.1
-	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2 v2.12.0
+	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3 v3.0.0
 	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.0
 	github.com/netcracker/qubership-core-lib-go-stomp-websocket/v3 v3.7.1
 	github.com/netcracker/qubership-core-lib-go/v3 v3.16.1
@@ -54,7 +54,6 @@ require (
 )
 
 require (
-	github.com/gofiber/adaptor/v2 v2.2.1 // indirect
 	github.com/mattn/go-runewidth v0.0.16 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 )
@@ -86,6 +85,9 @@ require (
 	github.com/go-openapi/swag v0.22.3 // indirect
 	github.com/go-pkgz/expirable-cache/v3 v3.2.1 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/gofiber/fiber/v3 v3.7.0 // indirect
+	github.com/gofiber/schema v1.9.3 // indirect
+	github.com/gofiber/utils/v2 v2.6.4 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/btree v1.1.3 // indirect
 	github.com/hashicorp/consul/api v1.35.1 // indirect
@@ -129,6 +131,7 @@ require (
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/openzipkin/zipkin-go v0.4.3 // indirect
 	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 // indirect
+	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.72.0 // indirect
@@ -138,6 +141,7 @@ require (
 	github.com/sean-/seed v0.0.0-20170313163322-e2103e2c3529 // indirect
 	github.com/tidwall/match v1.2.0 // indirect
 	github.com/tidwall/pretty v1.3.1 // indirect
+	github.com/tinylib/msgp v1.6.5 // indirect
 	github.com/tmthrgd/go-hex v0.0.0-20190904060850-447a3041c3bc // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/vibrantbyte/go-antpath v1.1.1 // indirect
