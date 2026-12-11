@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v2"
 	errs "github.com/netcracker/qubership-core-lib-go-error-handling/v3/errors"
 	"github.com/netcracker/qubership-core-lib-go-error-handling/v3/tmf"
 )
@@ -23,7 +23,7 @@ func (e cpMultiCauseError) GetCauses() []errs.ErrCodeErr {
 	return errorCodeErrs
 }
 
-func (e cpMultiCauseError) Handle(ctx fiber.Ctx) error {
+func (e cpMultiCauseError) Handle(ctx *fiber.Ctx) error {
 	response := tmf.ErrToResponse(e, e.httpCode)
 
 	var multiErrors []tmf.Error
@@ -34,7 +34,7 @@ func (e cpMultiCauseError) Handle(ctx fiber.Ctx) error {
 		multiErrors = append(multiErrors, err)
 	}
 	response.Errors = &multiErrors
-	return ctx.Status(e.httpCode).JSON(response, fiber.MIMEApplicationJSON)
+	return ctx.Status(e.httpCode).JSON(response)
 }
 
 func NewMultiCauseError(errCode cpRestErrorCode, causes []CpErrCodeError) *cpMultiCauseError {
