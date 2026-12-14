@@ -1,6 +1,7 @@
 package cleanup
 
 import (
+	"errors"
 	"fmt"
 	"github.com/hashicorp/go-memdb"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/clustering"
@@ -195,14 +196,23 @@ func (l localDevCleanupService) updateEnvoyVersions(repo dao.Repository, nodeGro
 }
 
 func (l localDevCleanupService) updateEnvoyConfig(nodeGroups []*domain.NodeGroup, dbChanges []memdb.Change) error {
+	// the route deletions and the Envoy version changes of all groups are already committed, so
+	// every group's publish must be attempted before the errors are returned: a failed publish
+	// for one group must not leave the other groups' updates unqueued for their healthy consumers
+	var errs []error
 	for _, nodeGroup := range nodeGroups {
 		event := events.NewChangeEventByNodeGroup(nodeGroup.Name, dbChanges)
 		if err := l.eventBus.Publish(bus.TopicChanges, event); err != nil {
+<<<<<<< HEAD
 			logger.Errorf("Cannot update %s nodeGroup at localDev cleanup. Do not update other nodeGroups")
 			return fmt.Errorf("failed to publish changes for %s nodeGroup after localDev cleanup: %w", nodeGroup.Name, err)
+=======
+			logger.Errorf("Cannot update %s nodeGroup at localDev cleanup", nodeGroup.Name)
+			errs = append(errs, fmt.Errorf("failed to publish changes for %s nodeGroup after localDev cleanup: %w", nodeGroup.Name, err))
+>>>>>>> 85bd480 (fix: fixed pod stuck behaviour incase of receiver is not running (#548))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (l localDevCleanupService) cleanupLocalDevClusters(repo dao.Repository, clusters []*domain.Cluster) error {
