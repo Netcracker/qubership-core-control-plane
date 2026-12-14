@@ -44,22 +44,16 @@ func NewSubscribersCache() *SubscribersCache {
 	return &SubscribersCache{topicSubs: &sync.Map{}}
 }
 
+// ForEach and ForEachSubInTopic work on a copy of the subscriptions, so f may block without holding the topic lock
 func (cache *SubscribersCache) ForEach(f func(topic string, subs []interface{}) bool) {
 	cache.topicSubs.Range(func(topicName, topicData interface{}) bool {
-		cachedTopic := topicData.(*topic)
-		cachedTopic.rlock()
-		defer cachedTopic.runlock()
-
-		return f(topicName.(string), cachedTopic.subs)
+		return f(topicName.(string), topicData.(*topic).copySubs())
 	})
 }
 
 func (cache *SubscribersCache) ForEachSubInTopic(topic string, f func(sub interface{}) bool) {
 	if cachedTopic, exists := cache.getTopic(topic); exists {
-		cachedTopic.rlock()
-		defer cachedTopic.runlock()
-
-		for _, sub := range cachedTopic.subs {
+		for _, sub := range cachedTopic.copySubs() {
 			if !f(sub) {
 				return
 			}
@@ -127,6 +121,13 @@ func (topic *topic) removeSub(sub interface{}) {
 		}
 	}
 	topic.subs = newList[:i]
+}
+
+// copySubs returns a copy of the subscriptions taken under the read lock.
+func (topic *topic) copySubs() []interface{} {
+	topic.rlock()
+	defer topic.runlock()
+	return append([]interface{}(nil), topic.subs...)
 }
 
 func (topic *topic) lock() {
