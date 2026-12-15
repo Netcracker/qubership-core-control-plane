@@ -21,20 +21,24 @@ Mapping:
     condition: `spec.gateways` contains ANY of `public-gateway-service`,
         `private-gateway-service`, `internal-gateway-service`
     reason: per https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md,
-        legacy per-gateway visibility is not copied as 404 routes. Private and internal gateways
-        still receive the route. The public gateway is added only when the route was already
-        public, or when the public-attachment gate below is clear.
+        legacy per-gateway visibility is not copied as 404 routes. In Istio every border route
+        is registered on the public, private and internal gateways as the **same set of
+        routes**. Everything is allowed on the private and internal gateways. The public gateway
+        is forbidden by default: Cloud-Core's deny-unless-permit policy blocks every path there
+        until the service's own public-gateway AuthorizationPolicy ALLOWs it. No
+        project-level policy outside the service chart ever ALLOWs a migrated service's routes,
+        so attaching a formerly private route to `public-gateway` does not expose it.
 
-    Already public: `spec.gateways` includes `public-gateway-service`. Emit all three parents
-    below, regardless of which other border names are also listed.
+    Emit all three parents below for every RouteConfiguration/virtualService whose
+    `spec.gateways` lists any border name. It makes no difference whether that is
+    `public-gateway-service`, `private-gateway-service`, `internal-gateway-service`, or any
+    combination of them. There is no public-attachment gate, no `publicGatewayAccess` input and
+    no withheld list. Never emit a private-gateway forbid. Which paths are actually reachable
+    from outside is decided only by the public-gateway AuthorizationPolicy (see
+    `public-gateway-authz-policy`), which allows only the formerly public paths
+    (`accessControl.legacyPublic[]`).
 
-    Formerly non-public: the border names are only `private-gateway-service` and/or
-    `internal-gateway-service`. Emit `private-gateway` and `internal-gateway-service`. Do not
-    emit `public-gateway` until the public-attachment gate is clear. An internal-only source
-    still gets `private-gateway`, because every route is allowed on the private and internal
-    gateways. Do not emit a private-gateway forbid for that route.
-
-    parentRefs emitted for an already-public route (exactly these three):
+    parentRefs emitted for every border route (exactly these three):
 
 ```yaml
 spec:
@@ -54,32 +58,13 @@ spec:
     naming — it is always the fixed Service name above.
 
     This priority takes effect for the **whole** RouteConfiguration/virtualService once any one
-    border name appears in `spec.gateways`; it is not narrowed per-rule. A CR that lists
-    `public-gateway-service` and one that lists all three produce the same three parents. A CR
-    that lists only `private-gateway-service` does not.
-
-    Public-attachment gate (formerly non-public routes only):
-
-    1. Search the chart for every `AuthorizationPolicy` whose `spec.targetRefs` includes Gateway
-       `public-gateway`.
-    2. An `ALLOW` rule matches the route when a `paths` entry equals the route path or, if the
-       entry ends in `*`, covers it as a prefix. An `ALLOW` with no `rules` (Cloud-Core
-       deny-unless-permit) matches nothing.
-    3. If any in-chart `ALLOW` matches, withhold `public-gateway` even when the caller passed
-       `publicGatewayAccess: clear`. Record `needsReview` and name the policy. The reason is that
-       an in-chart `ALLOW` already covers the path.
-    4. If the chart has no matching `ALLOW`, access is still unverified, because project and
-       platform policies live outside the chart. Section 3a of
-       [docs/istio/crs-example.yaml](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/crs-example.yaml)
-       is the project-level `ALLOW` outside the service chart. Withhold `public-gateway` unless
-       input `publicGatewayAccess` is `clear` (the caller checked those policies and confirmed
-       none ALLOW the path).
-    5. Absence of a service-owned policy is not proof the route is unreachable.
-    6. Record every withheld route under `publicAttachment.withheld` in the skill report.
+    border name appears in `spec.gateways`; it is not narrowed per-rule. A CR that lists only
+    `private-gateway-service`, one that lists `public-gateway-service`, and one that lists all
+    three produce the same three parents.
 
     If `spec.gateways` **also** lists non-border gateways (egress, ingress, mesh), keep them: emit
-    the border parents this priority allows **plus** the parentRefs those names resolve to under
-    PRIORITY 1-3, without duplicate entries.
+    the three border parents **plus** the parentRefs those names resolve to under PRIORITY 1-3,
+    without duplicate entries.
 
     Legacy charts often carry one RouteConfiguration per border gateway with the same paths. After
     they share parents they can produce identical rules. Within one output file, keep such a rule

@@ -87,8 +87,8 @@ spec:
               cluster: billing-service
               endpoint: http://billing-service:8080
             rules:
-              # Private-only CR — private-gateway and internal-gateway-service only.
-              # public-gateway is withheld; the report records that under publicAttachment.withheld.
+              # Private-only CR — still gets all three border parents (public-gateway,
+              # private-gateway, internal-gateway-service); public denies it by default.
               # Not public-gateway-service, so NOT recorded in accessControl.legacyPublic[].
               - match:
                   prefix: /api/v1/billing/ledger

@@ -22,7 +22,7 @@ description: >
 | `chartPath` | path | yes | Helm chart to validate |
 | `repoRoot` | path | no | Service root for the Step 4 scan (chart + its scripts). Defaults to the service/module root that owns `chartPath` — not a multi-service monorepo git root |
 | `interactive` | bool | no | `true` only when a user invokes the skill directly; orchestrators and sub-agent wrappers pass `false` |
-| `publicPolicyDecision` | string | no | `none-required` only after the owner confirmed no public endpoints and effective public-gateway access was checked. Omit otherwise |
+| `publicPolicyDecision` | string | no | `none-required` when the owner confirmed the service has no public endpoints. Omit otherwise |
 
 With `interactive: false` (the default for orchestrated and sub-agent runs),
 never ask the user: every blocking question becomes an `unresolved:` entry and
@@ -195,14 +195,12 @@ it never edits or generates anything.
    chart whose `spec.targetRefs` includes `{kind: Gateway, name: public-gateway}`. Record the
    count under `accessControlLint.publicGatewayPolicies:`.
    - **`0`** and `publicPolicyDecision` is `none-required` → do not add a finding. Record
-     `accessControlLint.publicPolicyDecision: none-required`. The caller may pass that value only
-     after effective Gateway permissions have been checked. A project-level ALLOW can still make
-     an attached route public; this step does not reopen a decision the owner already made.
+     `accessControlLint.publicPolicyDecision: none-required`. Public-gateway is deny-by-default
+     and no external policy ALLOWs the service's routes, so the owner's decision is final.
    - **`0`** otherwise → add a `needsReview:` entry: "No public-gateway `AuthorizationPolicy`
      found — if this service must be reachable from outside the cluster, write one by hand (see
-     `public-gateway-authz-policy`). Absence of a service-owned policy is not proof every route is
-     blocked: check other ALLOW policies that target `public-gateway`, including project policies
-     outside this chart. Services with no public endpoints need none only after that check."
+     `public-gateway-authz-policy`). Without one every route stays blocked on public-gateway;
+     services with no public endpoints need none."
    - **`1` or more** → no finding; this step does not evaluate whether the policy's paths are
      correct, only that one exists.
 4. **16-rule limit.** Across every Istio-guarded `HTTPRoute`, check `len(spec.rules) <= 16`
@@ -211,8 +209,11 @@ it never edits or generates anything.
    `HTTPRoute` name, and rule count, with suggested action: "Split into separate `HTTPRoute` CRs
    of at most 16 rules each (`<name>-1`, `<name>-2`, …)."
 5. **Old parent mapping.** In `*-istio.yaml`, `source-code-httproutes.yaml`, and
-   `annotations-httproutes.yaml`, an HTTPRoute still uses the old parent mapping when its only
-   parent is `public-gateway`, `private-gateway`, or `internal-gateway-service`. Add one
+   `annotations-httproutes.yaml`, an HTTPRoute still uses the old parent mapping when it has any
+   border parent (`public-gateway`, `private-gateway`, `internal-gateway-service`) but not all
+   three. Examples are a lone border parent, or `private-gateway` + `internal-gateway-service`
+   without `public-gateway`, which is the former withheld mapping. Every border route must carry
+   all three. Add one
    `needsReview:` entry: "HTTPRoute `<name>` still has the old parent mapping (`<parents>`).
    Reconcile with core-mesh-crs-to-istio `reconcileParents: true`, which rewrites only
    `spec.parentRefs` and preserves consumer edits, or regenerate. Add-missing-only does not

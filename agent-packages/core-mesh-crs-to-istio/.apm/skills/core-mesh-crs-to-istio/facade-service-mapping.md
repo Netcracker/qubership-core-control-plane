@@ -1,23 +1,56 @@
 ## § FacadeService
 
-### FacadeService-to-Service
+### Fixed rule: FacadeService is not rendered under Istio, and the Service is renamed
 
-Input fields → Output fields:
+Always apply this rule. It is fixed, not a question for the user:
 
-  metadata.name             → metadata.name (copy exactly, preserve Helm expressions)
-  metadata.labels           → metadata.labels (copy ALL; omit block if empty)
-  metadata.annotations      → metadata.annotations (copy ALL; omit block if empty)
-  spec.port + spec.gatewayPorts → spec.ports[] (see port mapping priority below)
-  spec.env                  → OMIT
-  spec.gateway              → OMIT
-  spec.gatewayType          → OMIT
-  spec.allowVirtualHosts    → OMIT
-  spec.replicas             → OMIT
-  spec.masterConfiguration  → OMIT
-  spec.hpa                  → OMIT
-  spec.ingresses            → OMIT
+| Object | Core (`SERVICE_MESH_TYPE=Core`) | Istio (`SERVICE_MESH_TYPE=Istio`) |
+|---|---|---|
+| `FacadeService` | rendered unchanged, inside the Core guard | **not rendered**. Generate no Istio sibling and no Service from it |
+| The chart's own `Service` (the one that selects the service's pods) | name `{{ .Values.DEPLOYMENT_RESOURCE_NAME }}`, unchanged | name `{{ .Values.SERVICE_NAME }}` |
+| `Deployment` | name `{{ .Values.DEPLOYMENT_RESOURCE_NAME }}` | name `{{ .Values.DEPLOYMENT_RESOURCE_NAME }}`, **never changed** |
 
-Port mapping priority:
+Why: under Core the FacadeService named `{{ .Values.SERVICE_NAME }}` is the mesh entry point in
+front of the pods. Under Istio the waypoint takes that role, so the plain Service itself must
+carry the name `{{ .Values.SERVICE_NAME }}`, which is the address clients and east-west
+HTTPRoute parents use. A second Service generated from the FacadeService would duplicate it.
+Both names usually default to the same value.
+
+### Steps
+
+1. Wrap every FacadeService document in the Core guard (SKILL.md Step 3). Never emit a
+   `-istio` document for it.
+2. Find the chart's own Service: a `kind: Service` template whose `metadata.name` is
+   `{{ .Values.DEPLOYMENT_RESOURCE_NAME }}`, or whose selector matches the Deployment's pod
+   labels (usually `name: '{{ .Values.DEPLOYMENT_RESOURCE_NAME }}'`).
+3. Rewrite **only** that Service's `metadata.name` value, keeping the original quoting style:
+
+   ```yaml
+   metadata:
+     name: '{{ if eq .Values.SERVICE_MESH_TYPE "Istio" }}{{ .Values.SERVICE_NAME }}{{ else }}{{ .Values.DEPLOYMENT_RESOURCE_NAME }}{{ end }}'
+   ```
+
+   Leave `labels`, `selector`, `ports` and every other field unchanged. The Core render must be
+   byte-identical to the original. Do not touch the Deployment, the ServiceMonitor, or any
+   label/selector that uses `DEPLOYMENT_RESOURCE_NAME`, because those select by label, not by
+   Service name.
+4. **Idempotency:** if `metadata.name` already contains the conditional above, or already
+   resolves to `{{ .Values.SERVICE_NAME }}` in both modes, leave it.
+5. **No own Service in the chart:** generate one in the FacadeService's `-istio` sibling, inside
+   the Istio guard, named `{{ .Values.SERVICE_NAME }}`, with ports from the FacadeService per
+   *Port mapping* below and selector `name: '{{ .Values.DEPLOYMENT_RESOURCE_NAME }}'`. This
+   is the only case where a FacadeService produces Istio output.
+6. **Several candidate Services** (more than one matches step 2): do not guess. Add
+   `unresolved:` id `service-rename`, listing the candidates as options.
+7. The backendRef of every generated HTTPRoute that pointed at the renamed Service becomes
+   `{{ .Values.SERVICE_NAME }}` (see route-configuration-mapping.md, *Endpoint to backendRef
+   resolution*). The report's `backendRef.name` is `{{ .Values.SERVICE_NAME }}`.
+8. Record the Service file under `filesModified`. Add one `needsReview` line only when
+   `SERVICE_NAME` and `DEPLOYMENT_RESOURCE_NAME` have different defaults in `values.yaml`:
+   clients that call the `DEPLOYMENT_RESOURCE_NAME` host break under Istio.
+
+### Port mapping (only for step 5, no own Service)
+
   IF spec.gatewayPorts[] is non-empty:
     generate one port entry per GatewayPorts item:
       name:       GatewayPorts.name  (use "web" if name is empty)
@@ -32,16 +65,20 @@ Port mapping priority:
   ELSE:
     generate no ports + add: # ⚠ MANUAL REVIEW: no port defined
 
-Output template (spec.port only, no gatewayPorts):
+  metadata.labels / metadata.annotations → copy ALL from the FacadeService (omit block if empty)
+  spec.env, spec.gateway, spec.gatewayType, spec.allowVirtualHosts, spec.replicas,
+  spec.masterConfiguration, spec.hpa, spec.ingresses → OMIT
+
+Output template (step 5 only):
+  {{- if eq .Values.SERVICE_MESH_TYPE "Istio" }}
   kind: Service
   apiVersion: v1
   metadata:
-    name: '<metadata.name>'
+    name: '{{ .Values.SERVICE_NAME }}'
     labels:                         <- omit block if source has no labels
       <copy all verbatim>
     annotations:                    <- omit block if source has no annotations
       <copy all verbatim>
-
   spec:
     ports:
     - name: web
@@ -49,27 +86,7 @@ Output template (spec.port only, no gatewayPorts):
       targetPort: <spec.port>
     selector:
       name: '{{ .Values.DEPLOYMENT_RESOURCE_NAME }}'
-
-Output template (gatewayPorts present):
-  kind: Service
-  apiVersion: v1
-  metadata:
-    name: '<metadata.name>'
-    labels:
-      <copy all verbatim>
-    annotations:
-      <copy all verbatim>
-  spec:
-    ports:
-    - name: <gatewayPorts[0].name>
-      port: <gatewayPorts[0].port>
-      targetPort: <gatewayPorts[0].port>
-      protocol: <gatewayPorts[0].protocol>   <- omit line if protocol is empty
-    - name: <gatewayPorts[1].name>
-      port: <gatewayPorts[1].port>
-      protocol: <gatewayPorts[1].protocol>   <- omit line if protocol is empty
-    selector:
-      name: '{{ .Values.DEPLOYMENT_RESOURCE_NAME }}'      
+  {{- end }}
 
 ### Detect mesh Gateway name
 IF FacadeService contains `spec.gateway` field
@@ -77,10 +94,14 @@ IF FacadeService contains `spec.gateway` field
 ELSE 
   memorize `metadata.name` + "-gateway" as corresponding mesh Gateway name
 
+The composite/mesh gateway (`spec.gateway`, `spec.replicas`, `spec.masterConfiguration`,
+`spec.hpa`) has no Istio equivalent, because the waypoint replaces it. That is expected and
+needs no review line.
+
 ---
 
 ### Fields that MUST be flagged with `# ⚠ MANUAL REVIEW`
 
 | Source | Field | Trigger |
 |---|---|---|
-| `FacadeService` | neither `spec.port` nor `spec.gatewayPorts` | — |
+| `FacadeService` | neither `spec.port` nor `spec.gatewayPorts` | only when step 5 generates a Service |

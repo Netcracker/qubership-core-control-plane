@@ -20,7 +20,7 @@ This skill transforms Helm chart templates from the homegrown **Cloud Core Mesh*
 |---|---|
 | `Gateway` (`spec.type: ingress` / `egress`) | Istio `Gateway` (gatewayClassName: istio) + HTTPRoute parents |
 | `Gateway` (`spec.type: mesh`) | omitted — routes become east-west `HTTPRoute` (parents are Services) |
-| `FacadeService` | `Service` (HTTPRoute parent); also resolves mesh gateway name via `spec.gateway` |
+| `FacadeService` | not rendered under Istio (Core guard only). The chart's own Service is renamed to `{{ .Values.SERVICE_NAME }}` under Istio; the Deployment keeps `{{ .Values.DEPLOYMENT_RESOURCE_NAME }}` (see [facade-service-mapping.md](facade-service-mapping.md)). Also resolves the mesh gateway name via `spec.gateway` |
 | `RouteConfiguration` | `HTTPRoute` per virtualService; rule-level `statefulSession` → `DestinationRule` |
 | `RouteConfiguration` on an egress gateway with `https://` / `tlsConfigName` | HTTPRoute Hostname backend + `ServiceEntry` + TLS `DestinationRule` (see [tls-def-mapping.md](tls-def-mapping.md)) |
 | `TlsDef` | `Secret` (CA / client cert) referenced by `DestinationRule.credentialName`; `kubernetes.io/tls` when it carries a client cert |
@@ -46,7 +46,6 @@ old resources in `{{- if eq .Values.SERVICE_MESH_TYPE "Core" }}` and new Istio r
 | `chartPath` | path | yes | Chart or templates folder to transform |
 | `interactive` | bool | no | `true` only when a user invokes the skill directly in their own session; orchestrators and sub-agent wrappers pass `false` |
 | `resolutions` | map `<unresolved id>: <answer>` | no | Answers to a previous run's `unresolved:` entries |
-| `publicGatewayAccess` | string | no | `clear` only after the caller has checked every AuthorizationPolicy that targets `public-gateway`, including policies outside the chart, and confirmed none ALLOW a formerly non-public route. Default `unverified` |
 | `reconcileParents` | bool | no | `true` rewrites only `spec.parentRefs` on an existing generated HTTPRoute and leaves consumer edits to rules, filters, and labels in place. Default `false` |
 
 With `interactive: false` (the default for orchestrated and sub-agent runs),
@@ -121,13 +120,6 @@ accessControl:                     # always present, including when every list i
       original: <regExp text>
       replacement: <PathPrefix value>
       conflicts: false             # true only for a too-general root or a same-match behavior conflict
-publicAttachment:
-  verified: false                  # true only when publicGatewayAccess was clear and no in-chart ALLOW matched
-  withheld:
-    - cr: <CR name>
-      from: <path>
-      reason: unverified | matching-allow
-      policy: <AuthorizationPolicy name or null>
 unresolved:                 # empty when status is complete
   - id: gateway/<gateway-name>
     question: "Gateway '<gateway-name>' is referenced in routes but not defined in this chart — ingress or mesh?"
@@ -148,6 +140,9 @@ Modifies only:
 
 - mesh-CR files and their `-istio` siblings, under `chartPath`
 - `values.yaml` and `values.schema.json`, under `chartPath`
+- the `metadata.name` of the chart's own Service, which becomes mesh-conditional per
+  [facade-service-mapping.md](facade-service-mapping.md). No other field of that Service is
+  touched, and the Deployment is never touched
 - the report file at `.mesh-migration/reports/core-mesh-crs-to-istio.yaml`
 - `.gitignore`, to add `.mesh-migration/` if it is not already listed — the only
   permitted edit outside `chartPath`, and only that one line. A direct run makes
@@ -174,6 +169,10 @@ documents in the same file.
   Ingresses, NetworkPolicies, CronJobs, or any other non-mesh kind.
   **Exception:** a `Secret` generated from a `TlsDef` (see
   [tls-def-mapping.md](tls-def-mapping.md)) is in scope; do not edit any other Secret.
+  **Exception:** the `metadata.name` of the chart's own Service is made mesh-conditional
+  whenever the chart has a FacadeService (see
+  [facade-service-mapping.md](facade-service-mapping.md)). Nothing else in that Service is in
+  scope.
 - `_helpers.tpl` / any `*.tpl` files and the named template helpers
   (`{{- define }}` / `{{- include }}`) they contain. Do **not** trigger on a
   template helper just because it appears in a chart — only the rendered mesh CR
@@ -222,11 +221,14 @@ List each discovered file and its contained kinds before proceeding. Do not proc
 with transformation until the full file list is confirmed.
 
 **Scope gate:** the files matched here are the **only** files this skill may
-modify (plus `values.yaml` / `values.schema.json` in Step 7). A document is in
+modify (plus `values.yaml` / `values.schema.json` in Step 7, and the own-Service
+`metadata.name` per [facade-service-mapping.md](facade-service-mapping.md)). A document is in
 scope only if its `apiVersion`/`subKind` identifies a Core Mesh CR:
 
 - `apiVersion: core.netcracker.com/v1`, `kind: Mesh` with a mesh `subKind`, or
-- legacy `apiVersion: nc.core.mesh/v2` / `nc.core.mesh/v3` documents.
+- legacy `apiVersion: nc.core.mesh/v2` / `nc.core.mesh/v3` documents, or
+- `kind: FacadeService` with `apiVersion: netcracker.com/v1alpha` (the older FacadeService
+  API). It is a regular Core Mesh FacadeService and needs no review line.
 
 Matching `kind: Gateway` may catch unrelated kinds — drop false positives (for
 example generated Istio output files). Ignore `*.tpl` files and files that only
@@ -243,9 +245,9 @@ review instead.
         * `"egress-gateway"` → **egress** type
         * `"public-gateway-service"` / `"private-gateway-service"` / `"internal-gateway-service"`
           → **border** type. See [parent-refs-resolution.md](parent-refs-resolution.md) PRIORITY 0.
-          A CR that includes `public-gateway-service` gets all three parents. A formerly
-          non-public CR gets `private-gateway` and `internal-gateway-service` only, until the
-          public-attachment gate is clear. `internal-gateway-service` carries no `port`. Lua and
+          Every CR that lists any border name gets all three parents (`public-gateway`,
+          `private-gateway`, `internal-gateway-service`) as the same route set. Public is
+          deny-by-default, so this exposes nothing. `internal-gateway-service` carries no `port`. Lua and
           other extensions still target the mesh Gateway from discovery, `waypoint` on Cloud
           Core, unaffected by HTTPRoute parents.
     2. **Gateway CR in the scanned chart/folder** — used only if the name is not well-known:
@@ -502,7 +504,9 @@ After generating all files, verify:
 - [ ] Every gateway name was either resolved from the chart or confirmed by the user before generating HTTPRoutes
 - [ ] Every original file's CRs are wrapped in `Core` condition
 - [ ] Every autogenerated file's resources are wrapped in `Istio` condition
-- [ ] Every `FacadeService` produces a `Service` (no `FacadeService` kind in Istio output); no `mesh` type Gateways — only their derived HTTPRoutes
+- [ ] No `FacadeService` renders under Istio. The chart's own Service is named `{{ .Values.SERVICE_NAME }}` under Istio and `{{ .Values.DEPLOYMENT_RESOURCE_NAME }}` under Core, the Deployment name is unchanged, and no duplicate Service is generated. No `mesh` type Gateways — only their derived HTTPRoutes
+- [ ] Every border route carries all three parents: `public-gateway`, `private-gateway` and `internal-gateway-service`
+- [ ] backendRefs to the renamed Service use `{{ .Values.SERVICE_NAME }}`
 - [ ] Every `ingress` / `egress` type Gateway **CR defined in this chart** produces an Istio
       Gateway. A chart that only routes to a platform gateway — `egress-gateway` and the other
       well-known names in [parent-refs-resolution.md](parent-refs-resolution.md) — defines no
@@ -521,7 +525,7 @@ After generating all files, verify:
 - [ ] Unresolved `luaFilter` names or gateway context → `# ⚠ MANUAL REVIEW` comment added
 - [ ] `overridden: true` on any CR → `# ⚠ MANUAL REVIEW` comment added
 - [ ] No hardcoded values where Helm expressions existed
-- [ ] Only mesh-CR files were modified (plus `values.yaml` / `values.schema.json`)
+- [ ] Only mesh-CR files were modified (plus `values.yaml` / `values.schema.json`, and the own-Service `metadata.name` when a FacadeService exists)
 - [ ] YAML is valid (no unclosed blocks, correct indentation)
 
 ---
@@ -559,7 +563,7 @@ Files modified:     <list> (Core condition wrapper added)
 Files generated:    <list> (Istio resources)
 
 Resources transformed:
-  FacadeService             → Service (<N> instances)
+  FacadeService             → Core only; own Service renamed to SERVICE_NAME under Istio (<N> instances)
   Gateway/ingress/egress    → Istio Gateway + HTTPRoute (<N> instances)
   Gateway/mesh              → omitted, east-west HTTPRoute only (<N> instances)
   RouteConfiguration        → HTTPRoute (<N> instances)
@@ -592,8 +596,6 @@ Access control (always — collected: true, including an empty inventory):
     - <from> (<CR name>, gateways: <list>)
   Regex cuts (also copy these into the migration log; conflicts only when conflicts: true):
     - <sourceRule>: <original> → PathPrefix <replacement> (conflicts: <true|false>)
-  Public-gateway parents withheld:
-    - <from> (<CR name>, reason)
   No AuthorizationPolicy is generated by this skill — see public-gateway-authz-policy for the
   recommended manual-authoring workflow (generation only on explicit request).
 
@@ -608,7 +610,7 @@ Items needing manual review:
 Read the mapping for a CR kind before transforming it — they contain schemas,
 field-by-field rules, and full examples:
 
-- [facade-service-mapping.md](facade-service-mapping.md) — FacadeService → Service
+- [facade-service-mapping.md](facade-service-mapping.md) — FacadeService (Core only) and own-Service rename
 - [gateway-mapping.md](gateway-mapping.md) — Gateway → Istio Gateway
 - [route-configuration-mapping.md](route-configuration-mapping.md) — RouteConfiguration → HTTPRoute
 - [parent-refs-resolution.md](parent-refs-resolution.md) — `spec.gateways` → `HTTPRoute.spec.parentRefs` priority procedure (border gateway widening, ingress/egress, mesh)
