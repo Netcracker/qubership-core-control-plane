@@ -107,8 +107,9 @@ monorepo root.
 1. Step 1 detects them from the existing `RouteConfiguration` destinations (report field `backendRef`).
 2. If both are detected: log them under **Done** and reuse them in Steps 2.3 and 2.4 without asking.
 3. Otherwise, at the point they are first needed (Step 2.3 for Java, else 2.4), propose the defaults
-   `{{ .Values.SERVICE_NAME }}` and `8080` and ask for confirmation. Before asking, look at the
-   chart's own Service template — if it names a different Service, propose that name instead.
+   `{{ .Values.SERVICE_NAME }}` and `8080` and ask for confirmation. The name is always
+   `{{ .Values.SERVICE_NAME }}`, because under Istio the chart's own Service is named that way
+   (FacadeService rule). Take only the port from the chart's Service template.
 
 Use the same values for the Maven plugin (`<backendRefVal>`, `<servicePort>`) and `httproute-from-code`.
 
@@ -200,19 +201,16 @@ Run steps in order from the start step. After each: update the log and status ro
    service-to-service traffic. If unsure, answer mesh." Deliver `resolutions`, re-read the report.
 3. Copy `filesModified` / `filesGenerated`, resource counts, `regexReductions`, and `needsReview`
    into the log. A `# ⚠ MANUAL REVIEW` flag is never safe to auto-fix: leave the comment in the
-   file. If `publicAttachment.withheld` is non-empty, explain that those routes are not on
-   `public-gateway` yet. Ask the user to check AuthorizationPolicies that target
-   `public-gateway`, including project policies outside the chart
-   ([crs-example.yaml](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/crs-example.yaml)
-   section 3a). Absence of a policy in this chart is not proof the routes are unreachable. Only
-   when the user confirms no ALLOW matches, re-invoke `core-mesh-crs-to-istio` with
-   `publicGatewayAccess: clear` and `reconcileParents: true`, and re-invoke
-   `httproute-from-code` with `publicGatewayAccess: clear`, the source path, `chartPath`, and
-   `backendRef` and `labels.values` from the CR report, so code-registered private and internal
-   routes can gain the public parent. If `backendRef` or `labels.values` is still unresolved,
-   defer that `httproute-from-code` re-invoke to Step 2.4 and pass `clear` there. Do not pass
-   `clear` to either skill before that confirmation. If an in-chart ALLOW matches, leave the
-   routes off `public-gateway`.
+   file. Two behaviours are fixed rules, so never ask the user about them:
+   - **Public routes:** every border route (formerly public, private and internal) is
+     registered on `public-gateway`, `private-gateway` and `internal-gateway-service` as the
+     same route set. Private and internal allow everything. Public is deny-by-default, and no
+     project-level policy outside the chart ALLOWs a migrated service's routes. Do not ask the
+     user to check external AuthorizationPolicies.
+   - **FacadeService / Service:** under Istio the FacadeService is not rendered, the chart's own
+     Service is named `{{ .Values.SERVICE_NAME }}`, and the Deployment keeps
+     `{{ .Values.DEPLOYMENT_RESOURCE_NAME }}`. Do not ask whether to generate a Service from the
+     FacadeService.
 4. Capture `backendRef` and `labels.values` as described in Step 0.
 
 ### Steps 2.1–2.3 — Build and deployment wiring
@@ -232,10 +230,7 @@ policy.
 ### Step 2.4 — HTTPRoutes from route-registration code
 
 Invoke [`httproute-from-code`](../httproute-from-code/SKILL.md) with the source path, `chartPath`,
-`backendRefName`, `backendRefPort`, `routeLabels`, `interactive: false`, and `publicGatewayAccess`
-set to the same value the Step 1 CR conversion uses. The first conversion leaves it `unverified`.
-Pass `clear` only after the user confirms no ALLOW matches in Step 1. When that confirmation
-already re-invoked this skill with `clear`, reuse that report. Finding **zero**
+`backendRefName`, `backendRefPort`, `routeLabels` and `interactive: false`. Finding **zero**
 code-registered routes is normal (annotation-only Java services); log it under **Skipped**.
 
 - `status: partial` with `microservice-name` → ask the user for the service name and deliver it via
@@ -250,10 +245,11 @@ code-registered routes is normal (annotation-only Java services); log it under *
 ### Step 2.5 — Public-gateway access (AuthorizationPolicy)
 
 Per [docs/istio/allowed-and-forbidden-routes.md](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md),
-routes that were already public are also registered on the private and internal gateways.
-Formerly non-public routes stay off `public-gateway` until Step 1's attachment gate is clear.
+every route is registered on the public, private and internal gateways. Public denies
+everything by default, so the service's own public-gateway AuthorizationPolicy is the only thing
+that opens paths to outside callers. The candidates are the formerly public paths.
 **Recommend that the service owner write the AuthorizationPolicy by hand.** Never generate one
-unless told to. Do not treat a missing service-owned policy as proof that a route is unreachable.
+unless told to.
 
 1. Use the Step 1 and Step 2.4 reports only when each has `chartPath` equal to the selected chart
    and `accessControl.collected: true`. Otherwise re-invoke the producer, or stop and ask for
@@ -266,8 +262,7 @@ unless told to. Do not treat a missing service-owned policy as proof that a rout
    Do not describe the result as an empty candidate list.
 4. If `existingPolicy` is set: log the path under **Done**, relay the candidates for comparison,
    and skip the question.
-5. Otherwise relay the recommendation and candidate lists, including that a project-level ALLOW
-   can cover paths the service does not list, and ask **once**: "I recommend you write the
+5. Otherwise relay the recommendation and candidate lists, and ask **once**: "I recommend you write the
    public-gateway AuthorizationPolicy yourself. Do you want me to generate a draft anyway?"
 6. Branch on the user's reply:
    - **Insists on a draft** → re-invoke with `generate: true` and re-read the report. Log the file
@@ -275,10 +270,8 @@ unless told to. Do not treat a missing service-owned policy as proof that a rout
      `complete`, `generated` is `true`, and `fileGenerated` is a non-null path. Otherwise do not
      record success. Log the actual outcome (no candidates, existing policy preserved, or failure).
    - **Confirms no public endpoints** → log under **Skipped** ("internal-only service — no
-     public-gateway AuthorizationPolicy needed") only after effective Gateway permissions have
-     been checked (Step 1 attachment gate, including policies outside the chart). Remember
-     `publicPolicyDecision: none-required` for Step 2.6. If that check has not happened, leave
-     the decision unset and say so under **Needs review**.
+     public-gateway AuthorizationPolicy needed; public-gateway denies by default") and remember
+     `publicPolicyDecision: none-required` for Step 2.6.
    - **Declines / will write by hand (expected)** → log under **Needs review**: "Service owner to
      write the public-gateway AuthorizationPolicy by hand, candidates:" followed by the candidate
      paths copied into the log itself (not just a pointer to the report file).
@@ -310,7 +303,7 @@ no Maven plugin for Go, no sticky-session CRs); `[ ]` only means "action require
 - [ ] Existing mesh CRs converted to HTTPRoute CRs (incl. StatefulSession/LoadBalance → DestinationRule)
 - [ ] Flagged features from Step 1 resolved
 - [ ] Mesh-aware libraries replace old route-posting libraries
-- [ ] SERVICE_MESH_TYPE wired in Helm values / Deployment (default Core)
+- [ ] SERVICE_MESH_TYPE in Helm values (default Core); in the Deployment only when the service has live route registration (otherwise `[-] N/A`)
 - [ ] Maven plugin added and local build passes (Java only)
 - [ ] HTTPRoute CRs generated from route registration code
 - [ ] Public-gateway AuthorizationPolicy written by hand (or confirmed unnecessary)

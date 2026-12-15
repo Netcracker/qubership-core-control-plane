@@ -162,9 +162,17 @@ Endpoint parsing — pattern: http://<name>:<port>
     port: number after last ":"
           e.g. :8080 → 8080
 
+Service rename (see [facade-service-mapping.md](facade-service-mapping.md)): under Istio the
+service's own Service is named `{{ .Values.SERVICE_NAME }}`, and it is named
+`{{ .Values.DEPLOYMENT_RESOURCE_NAME }}` only under Core. When the parsed `name` is
+`{{ .Values.DEPLOYMENT_RESOURCE_NAME }}`, or is the name of the chart's Service that gets
+renamed, emit backendRef `name: "{{ .Values.SERVICE_NAME }}"`. The port is unchanged. Every
+other name is kept verbatim.
+
 Examples:
 
     "http://{{ .Values.DEPLOYMENT_RESOURCE_NAME }}:8080" → host="{{ .Values.DEPLOYMENT_RESOURCE_NAME }}", port=8080
+                                                            → backendRef name "{{ .Values.SERVICE_NAME }}" (Service rename)
     "http://public-gateway-service:8080"                 → host="public-gateway-service",                 port=8080
     "my-service:9090"                                    → prepend http:// → host="my-service",            port=9090
 
@@ -230,16 +238,18 @@ Record every such rule in the skill's report under `accessControl.forbidden[]`:
 
 Record `gateways` as the CR's `spec.gateways` list. What you emit depends on that list:
 
-- Source gateways include `public-gateway-service`, or the route is attached to `public-gateway`:
-  omit the HTTPRoute rule. Add one `# ⚠ MANUAL REVIEW` line and a `needsReview:` entry:
-  "Forbidden rule `<from>` was omitted. Check whether a remaining rule and the public-gateway
-  AuthorizationPolicy cover this path." This is the only `allowed: false` case that gets that
-  review.
-- Source is `private-gateway-service` or `internal-gateway-service` only: emit the rule on
-  `private-gateway` and `internal-gateway-service` (see
-  [parent-refs-resolution.md](parent-refs-resolution.md)). Do not attach `public-gateway`. Record
-  `forbidden[]` with those source gateways. Do not say the path was omitted from every gateway,
-  and do not add a private deny.
+- Source gateways include `public-gateway-service`: omit the HTTPRoute rule. Add one
+  `# ⚠ MANUAL REVIEW` line and a `needsReview:` entry: "Forbidden rule `<from>` was omitted.
+  Check whether a remaining rule and the public-gateway AuthorizationPolicy cover this path."
+  This is the only `allowed: false` case that gets that review. Decide this case from the source
+  `spec.gateways` only. Every border route gets the `public-gateway` parent, so that parent is
+  never the trigger.
+- Source is `private-gateway-service` or `internal-gateway-service` only: emit the rule with the
+  same three border parents as every other border route (see
+  [parent-refs-resolution.md](parent-refs-resolution.md) PRIORITY 0). Everything is allowed on
+  private and internal. Public-gateway denies by default, and the path is not in
+  `legacyPublic[]`, so it never gets an ALLOW. Record `forbidden[]` with those source gateways.
+  Do not say the path was omitted from every gateway, and do not add a private deny.
 - Non-border source (egress, mesh): omit the rule. Record `forbidden[]` with the source gateway.
   Do not describe the path as public, and do not move it onto `public-gateway`. Do not add the
   public-gateway review line above.
@@ -409,7 +419,7 @@ so the flag has to be acted on rather than noted.
 | `VirtualService.name` | reused on the same gateway **and this CR emits virtual-service-level headers** | the reused names carry different `addHeaders` / `removeHeaders`; Core Mesh keeps one list, Istio gives each HTTPRoute its own. A CR whose headers are all rule-level does not fire this |
 | `RouteV3.Rule` | `idleTimeout` / `rateLimit` | non-empty / non-nil |
 | `RouteV3.Rule` | `deny: true` | always flagged — rule omitted, see `Deny rule processing (deny: true)` |
-| `RouteV3.Rule` | `allowed: false` | source includes `public-gateway-service`, or the route is attached to `public-gateway`: omit the rule and check whether a remaining rule and the public-gateway AuthorizationPolicy cover the path. Do not use this flag for a private, internal, or non-border source |
+| `RouteV3.Rule` | `allowed: false` | source `spec.gateways` includes `public-gateway-service`: omit the rule and check whether a remaining rule and the public-gateway AuthorizationPolicy cover the path. Do not use this flag for a private, internal, or non-border source |
 | `RouteMatch` | same normalized match, different filters, timeouts, rewrite, or backend | see `regExp reduction` item 7 — both kept |
 | `RouteMatch` | `regExp` reducing to a too-general `PathPrefix` root (`/`, `/api`, `/vN`, `/api/vN`, `/vN/api`) | see `regExp reduction` — rule omitted |
 | `HeaderMatcher` | `invertMatch: true` or `presentMatch: false` | Gateway API has no negated header match; dropping it widens the route |

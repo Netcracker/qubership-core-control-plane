@@ -100,6 +100,9 @@ spec:
   parentRefs:
   - group: gateway.networking.k8s.io
     kind: Gateway
+    name: public-gateway
+  - group: gateway.networking.k8s.io
+    kind: Gateway
     name: private-gateway
   - group: ''
     kind: Service

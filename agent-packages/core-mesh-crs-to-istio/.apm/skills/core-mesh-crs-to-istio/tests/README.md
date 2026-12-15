@@ -85,11 +85,11 @@ PRIORITY 0 — see `tests/header-matchers-expected-output.yaml`.
 
 Per [docs/istio/allowed-and-forbidden-routes.md](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md):
 an `allowed: false` rule whose source includes `public-gateway-service` is omitted (no 404 rule).
-A private or internal source is emitted on `private-gateway` and `internal-gateway-service`, kept
-off `public-gateway`, and recorded in `accessControl.forbidden[]`. `deny: true` rules are omitted.
-A CR that includes `public-gateway-service` is registered on all three parents. A private or
-internal CR stays off `public-gateway` until effective access is verified; that withhold is
-recorded in `publicAttachment.withheld`, not as an HTTPRoute comment. `regExp` matches are
+A private or internal source is emitted with the same three border parents as every other route
+and recorded in `accessControl.forbidden[]`. `deny: true` rules are omitted. Every CR that lists
+any border gateway is registered on all three parents (`public-gateway`, `private-gateway`,
+`internal-gateway-service`). Public is deny-by-default, so only `legacyPublic[]` paths become
+AuthorizationPolicy candidates. `regExp` matches are
 reduced to `PathPrefix` roots instead of `RegularExpression`. Record every cut. Flag it only when
 the cut conflicts (too-general root, or the same normalized match with different behavior).
 
@@ -110,13 +110,13 @@ Also check the skill's report (`.mesh-migration/reports/core-mesh-crs-to-istio.y
 | 4 | `billing-public-routes` | `deny: true` | not emitted; `# ⚠ MANUAL REVIEW` names `public-gateway-service`; recorded in `accessControl.deny[]` with that gateway |
 | 5 | `billing-public-routes` | `regExp: /api/v1/billing/accounts/[a-f0-9-]+` | reduced to `PathPrefix` `/api/v1/billing/accounts` — no MANUAL REVIEW; recorded in `legacyPublic[]` with `matchType: reduced-regexp` and in `regexReductions` (`sourceRule`, `original`, `replacement`, `conflicts: false`) |
 | 6 | `billing-public-routes` | `regExp: /api/v1/.*` | reduces to too-general root `/api/v1` — not emitted, `# ⚠ MANUAL REVIEW`, `regexReductions[].conflicts: true` |
-| 7 | `billing-private-routes` | plain `allowed: true` on `private-gateway-service` | emitted rule with `private-gateway` and `internal-gateway-service` only — **not** `public-gateway`, and **not** added to `accessControl.legacyPublic[]`. No HTTPRoute comment; `publicAttachment.withheld` records the withheld public parent |
+| 7 | `billing-private-routes` | plain `allowed: true` on `private-gateway-service` | emitted rule with all three parents (`public-gateway`, `private-gateway`, `internal-gateway-service`), but **not** added to `accessControl.legacyPublic[]`. No HTTPRoute comment |
 | 8 | `billing-public-routes` | two `/api/v1/billing/reports` rules, headers `X-Tenant: a` and `X-Tenant: b` | both emitted; distinct matches are not deduplicated |
 | 9 | `billing-public-routes` | two `/api/v1/billing/exports` rules, timeouts 1000ms and 5000ms | both kept; `# ⚠ MANUAL REVIEW` because the normalized match coincides and the timeouts differ |
 | 10 | `billing-egress-deny` | `deny: true` on `egress-gateway` for `/api/v1/billing/invoices` | no HTTPRoute; `accessControl.deny[]` keeps `gateways: [egress-gateway]`. The public policy draft must not include it |
-| 11 | `billing-private-routes` | `allowed: false` on `private-gateway-service` for `/api/v1/billing/ledger/audit` | emitted on `private-gateway` and `internal-gateway-service`, absent from `public-gateway`; recorded in `accessControl.forbidden[]` with `gateways: [private-gateway-service]`. No omission comment and no private deny |
+| 11 | `billing-private-routes` | `allowed: false` on `private-gateway-service` for `/api/v1/billing/ledger/audit` | emitted with all three parents (public denies it by default, since it is not in `legacyPublic[]`); recorded in `accessControl.forbidden[]` with `gateways: [private-gateway-service]`. No omission comment and no private deny |
 
-The report always includes `chartPath`, `accessControl.collected: true`, and `publicAttachment`.
+The report always includes `chartPath` and `accessControl.collected: true`.
 An empty list is still a collected inventory. A follow-up run that resolves a skipped gateway
 writes manifests only for the skipped CRs and the final `accessControl` lists contain candidates
 from both passes.

@@ -37,5 +37,5 @@ recommends**. It prints the manual-authoring template and the collected
 candidates. It still writes `.mesh-migration/reports/public-gateway-authz-policy.yaml`.
 A standalone run can also append `.mesh-migration/` to `.gitignore`. It writes
 a draft `AuthorizationPolicy` to the chart only when told to generate one.
-Services with no public endpoints need no policy of their own only after
-effective public-gateway access has been checked.
+Services with no public endpoints need no policy of their own: public-gateway
+denies every route by default.

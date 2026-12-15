@@ -2,8 +2,8 @@
 
 An APM package that wires a service's build and deployment for mesh-type
 awareness: switches to mesh-aware route-registration libraries (Java Spring /
-Quarkus, Go), sets the `SERVICE_MESH_TYPE` environment variable in Helm values
-and Deployments, and adds the right Maven plugin for Java services —
+Quarkus, Go), sets `SERVICE_MESH_TYPE` in Helm values (and as a Deployment env
+var only when the service actually registers routes), and adds the right Maven plugin for Java services —
 `httproutes-generator-spring-maven-plugin` (Spring) or
 `httproutes-generator-maven-plugin` (Quarkus), both at `>= 1.2.2`.
 

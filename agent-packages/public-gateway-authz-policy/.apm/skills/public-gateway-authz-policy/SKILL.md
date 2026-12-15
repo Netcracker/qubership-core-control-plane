@@ -14,17 +14,18 @@ description: >
 ## Why this exists
 
 Per [docs/istio/allowed-and-forbidden-routes.md](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/allowed-and-forbidden-routes.md),
-routes that were already public are registered on `public-gateway`, `private-gateway` and
-`internal-gateway-service`. Formerly non-public routes stay off `public-gateway` until effective
-access has been checked. Cloud-Core ships a deny-unless-permit `AuthorizationPolicy` for
-`public-gateway` (`action: ALLOW`, no `rules`). That policy does not, by itself, prove a route is
-unreachable: a project-level ALLOW that targets the same Gateway can match it. See section 3a of
-[docs/istio/crs-example.yaml](https://github.com/Netcracker/qubership-core-control-plane/blob/main/docs/istio/crs-example.yaml).
+every route of the migrated service (formerly public, private and internal alike) is
+registered on `public-gateway`, `private-gateway` and `internal-gateway-service` as the same route
+set. Everything is allowed on private and internal. Public is forbidden by default: Cloud-Core
+ships a deny-unless-permit `AuthorizationPolicy` for `public-gateway` (`action: ALLOW`, no
+`rules`). No project-level policy outside the service chart ever ALLOWs a migrated service's
+routes, so the service's own public-gateway policy is the **only** thing that opens a path to
+outside callers. Do not ask the user to check project-level or other external policies.
 
 Two consequences, to state to the user in plain words:
 
 - A service that is **not** meant to be called from outside the cluster needs **no** policy of its
-  own only after effective public-gateway access has been checked and no ALLOW matches its paths.
+  own: without one, every route stays blocked on public-gateway.
 - Only the service owner knows which endpoints are really public. **Write the policy by hand.**
   This skill drafts one only when explicitly told to. Do not forbid PRIVATE, INTERNAL, or
   `allowed: false` routes on the private gateway. A legacy deny may also matter on the gateway it
@@ -131,9 +132,9 @@ Tie every reused inventory to this chart before using it.
 Print this, then all four candidate lists (even when nothing is generated):
 
 > I recommend you write the public-gateway AuthorizationPolicy by hand: only you know which paths
-> must be public. Cloud-Core's deny-unless-permit policy is not the only ALLOW that can target
-> this Gateway. Check project-level policies before you decide the service needs no policy. If it
-> truly has no public endpoints, and no other ALLOW matches its paths, you do not need a policy.
+> must be public. Every route of the service is attached to public-gateway, but public-gateway
+> denies everything by default. Only the paths your policy ALLOWs become reachable from outside.
+> If the service has no public endpoints, you do not need a policy.
 
 Hand-authoring template:
 

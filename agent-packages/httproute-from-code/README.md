@@ -36,10 +36,9 @@ HTTPRoutes from source code. You can also invoke the skill by name against a fil
 or directory, e.g. "run httproute-from-code on internal/routes".
 
 It scans the Go/Java files, extracts the route registrations, reduces them to
-minimal `PathPrefix` roots, and groups them. Public routes are registered on
-`public-gateway`, `private-gateway`, and `internal-gateway-service`. Private and
-Internal routes stay on `private-gateway` and `internal-gateway-service` until
-`publicGatewayAccess` is `clear` and no in-chart ALLOW matches (see
+minimal `PathPrefix` roots, and groups them. Public, Private and Internal routes are all
+registered on `public-gateway`, `private-gateway`, and `internal-gateway-service`
+as the same route set. Public is deny-by-default (see
 [`docs/istio/allowed-and-forbidden-routes.md`](../../docs/istio/allowed-and-forbidden-routes.md)).
 It sorts rules by path specificity and writes HTTPRoute CRs to
 `helm-templates/<service>/templates/source-code-httproutes.yaml`. Code-registered

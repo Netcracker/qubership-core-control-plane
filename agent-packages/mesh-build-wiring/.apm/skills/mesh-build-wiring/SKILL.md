@@ -3,7 +3,8 @@ name: mesh-build-wiring
 description: >
   Wire a service's build and deployment for mesh-type awareness: switch to
   mesh-aware route-registration libraries (Java Spring/Quarkus, Go), set the
-  SERVICE_MESH_TYPE environment variable in Helm values and Deployments, and add
+  SERVICE_MESH_TYPE value in Helm values (and in Deployments only when the service
+  has live route registration), and add
   the httproutes-generator Maven plugin for Java services. Use when asked to
   prepare a service's dependencies and env for the Core Mesh to Istio migration,
   or as a sub-skill of core-mesh-to-istio-migration.
@@ -153,16 +154,39 @@ compliant") and skip that dependency.
 already correct. If yes, record under `done:` ("already present") and skip that
 file.
 
-All services that use route registration libraries must receive
-`SERVICE_MESH_TYPE`. Default Helm value is `Core` (Istio not required yet);
-environments override to `Istio` when ready.
+The pod env var `SERVICE_MESH_TYPE` is read **only** by the mesh-aware route-registration
+library, which uses it to decide whether to post routes to the Core control plane. Wire it into
+the Deployment **only when the service actually registers routes**. A dependency that is merely
+present on the classpath does not count.
+
+**Live route registration gate:** decide this before editing any Deployment. The service has live
+route registration when non-test, non-generated sources (skip `src/test/`, `target/`, `build/`,
+`vendor/`, and commented-out lines and blocks) contain at least one of:
+
+- **Java annotations**: a live (uncommented) import from `com.netcracker.cloud` of `Route`,
+  `Gateway` or `GatewayRequestMapping` together with a live usage of it. This is the same
+  definition as Step 3. `io.quarkus.vertx.web.Route` and plain Spring/JAX-RS mappings do not
+  count.
+- **Java programmatic registration**: `RouteEntry` construction or builders, or `postRoutes(` /
+  route-registration client calls.
+- **Go**: `routeregistration.Route` / `RouteEntry` values passed to the rest-utils route
+  registrar (the same call sites `httproute-from-code` scans).
+
+If none is found, do **not** add `SERVICE_MESH_TYPE` to any Deployment. Record under `skipped:`:
+"Deployment env SERVICE_MESH_TYPE not added: no live route registration (the dependency is
+present but unused)". Also add one `needsReview:` line: "The route-registration dependency
+`<artifact>` is unused; consider removing it". If the env var is already present in the
+Deployment, leave it and mention it in that same line. The `values.yaml` / `values.schema.json`
+rows below still apply, because the chart's Core/Istio template guards read the value.
+
+Default Helm value is `Core` (Istio not required yet); environments override to `Istio` when ready.
 
 | Target | Action |
 | --- | --- |
-| `values.yaml` | Ensure `SERVICE_MESH_TYPE: "Core"` (add if missing; do not overwrite a deliberate non-default). |
-| `values.schema.json` (if present) | Ensure the property entry below under `properties`, a root `"examples"` entry `{"SERVICE_MESH_TYPE": "Core"}`, and root `"additionalProperties": true`. |
-| Helm `Deployment` template | Ensure `env:` has `SERVICE_MESH_TYPE` with `value: '{{ .Values.SERVICE_MESH_TYPE }}'`. |
-| Plain Kubernetes `Deployment` | Add `- name: SERVICE_MESH_TYPE` with `value: Core`, or template it if Helm-rendered. |
+| `values.yaml` | Ensure `SERVICE_MESH_TYPE: "Core"` (add if missing; do not overwrite a deliberate non-default). Always, regardless of the gate. |
+| `values.schema.json` (if present) | Ensure the property entry below under `properties`, a root `"examples"` entry `{"SERVICE_MESH_TYPE": "Core"}`, and root `"additionalProperties": true`. Always, regardless of the gate. |
+| Helm `Deployment` template | **Only with live route registration:** ensure `env:` has `SERVICE_MESH_TYPE` with `value: '{{ .Values.SERVICE_MESH_TYPE }}'`. |
+| Plain Kubernetes `Deployment` | **Only with live route registration:** add `- name: SERVICE_MESH_TYPE` with `value: Core`, or template it if Helm-rendered. |
 
 Exact `values.schema.json` property entry:
 
