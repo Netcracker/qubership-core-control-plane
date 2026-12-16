@@ -137,6 +137,10 @@ func (p *PostgreSqlService) WithTx(f func(conn *bun.Conn) error) error {
 	}
 	defer cnn.Close()
 
+	// On driver.ErrBadConn, Conn.close waits for this transaction to end.
+	// A deadline lets database/sql roll it back even if f cannot return.
+	ctx, cancel := newDBContext()
+	defer cancel()
 	tx, err := cnn.BeginTx(ctx, &sql.TxOptions{})
 	if err != nil {
 		return err
