@@ -59,8 +59,8 @@ github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
 github.com/envoyproxy/go-control-plane v0.15.0 h1:8BNfn/OBhR8xa/Vc2m8dn70ChJeYCEdMGnSP47uN824=
 github.com/envoyproxy/go-control-plane v0.15.0/go.mod h1:pfbpHoUF73ZHTyjQgNCzawglldTv/jaCRo59mXjB5eU=
-github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261218123615-472d496b1c35 h1:i1/4drFgDYUDH1pHmKi4g2gEBC74HgBbnMgtDTaBIdE=
-github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261218123615-472d496b1c35/go.mod h1:EBMkBv8pr3JhBrEdF7sy0cxfOHOHj22sPJO1CGuo1P0=
+github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261218144456-4c62f5a3ad3e h1:hi7eP5WPkI/y/gy5O07qCNZllGNG4B0n3B+P06pcnaQ=
+github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261218144456-4c62f5a3ad3e/go.mod h1:EBMkBv8pr3JhBrEdF7sy0cxfOHOHj22sPJO1CGuo1P0=
 github.com/envoyproxy/go-control-plane/ratelimit v0.1.0 h1:/G9QYbddjL25KvtKTv3an9lx6VBE2cnb8wp1vEGNYGI=
 github.com/envoyproxy/go-control-plane/ratelimit v0.1.0/go.mod h1:Wk+tMFAFbCXaJPzVVHnPgRKdUdwW/KdbRt94AzgRee4=
 github.com/envoyproxy/protoc-gen-validate v1.3.3 h1:MVQghNeW+LZcmXe7SY1V36Z+WFMDjpqGAGacLe2T0ds=
