@@ -1,20 +1,15 @@
 module trace-service/trace-service
 
-go 1.26.9
+go 1.27.0
 
 require (
 	github.com/gofiber/fiber/v2 v2.52.16
 	github.com/golang/protobuf v1.5.4
 	github.com/google/uuid v1.6.0
-	github.com/netcracker/qubership-core-lib-go/v3 v3.16.1
+	github.com/netcracker/qubership-core-lib-go/v3 v3.16.2
 	github.com/pkg/errors v0.9.1
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
-)
-
-require (
-	github.com/mattn/go-runewidth v0.0.16 // indirect
-	github.com/rivo/uniseg v0.2.0 // indirect
 )
 
 require (
@@ -28,9 +23,11 @@ require (
 	github.com/knadh/koanf/v2 v2.4.1 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
+	github.com/mattn/go-runewidth v0.0.16 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/reflectwalk v1.0.2 // indirect
 	github.com/molecule-man/go-brrr v1.3.1 // indirect
+	github.com/rivo/uniseg v0.2.0 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasthttp v1.79.0 // indirect
 	github.com/viney-shih/go-lock v1.1.2 // indirect

@@ -28,13 +28,13 @@ require (
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/mustafaturan/bus/v3 v3.0.3
 	github.com/mustafaturan/monoton/v3 v3.0.0
-	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.1
+	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.2
 	github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3 v3.9.2
-	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.1
-	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.1
+	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.2
+	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.2
 	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2 v2.12.0
-	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.0
-	github.com/netcracker/qubership-core-lib-go-stomp-websocket/v3 v3.7.1
+	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.1
+	github.com/netcracker/qubership-core-lib-go-stomp-websocket/v3 v3.7.2
 	github.com/netcracker/qubership-core-lib-go/v3 v3.16.2
 	github.com/pkg/errors v0.9.1
 	github.com/prometheus/client_golang v1.25.0
