@@ -596,8 +596,8 @@ func (s *StorageImpl) FindAllClustersNodeGroups() ([]*domain.ClustersNodeGroup, 
 
 func (s *StorageImpl) FindAllListenerWasmFilters() ([]*domain.ListenersWasmFilter, error) {
 	var result []*domain.ListenersWasmFilter
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all ListenerWasmFilter caused error: %v", err)
 		return nil, err
