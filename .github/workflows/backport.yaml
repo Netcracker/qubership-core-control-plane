@@ -5,7 +5,8 @@
 name: Backport
 
 on:
-  pull_request:
+  # pull_request_target reads this file from main, so a label also works on a PR merged before the file was added.
+  pull_request_target:
     types: [closed, labeled]
     branches: [main]
 
