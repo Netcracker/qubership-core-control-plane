@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -22,27 +23,51 @@ func (p *electionDBProvider) GetConn(ctx context.Context) (*bun.Conn, error) {
 	return &conn, err
 }
 
-func TestTryWriteAsMasterReturnsOnBadConnection(t *testing.T) {
-	old := dbCallTimeout
-	dbCallTimeout = 100 * time.Millisecond
-	defer func() { dbCallTimeout = old }()
-
+func newElectionTestService(t *testing.T) (*NodeInfoServicePG, sqlmock.Sqlmock) {
+	t.Helper()
 	sqldb, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	database := bun.NewDB(sqldb, pgdialect.New())
-	defer database.Close()
+	t.Cleanup(func() { database.Close() })
 	service := &NodeInfoServicePG{sqlService: NewPostgreSqlService(&electionDBProvider{db: database})}
 	mock.ExpectBegin()
-	mock.ExpectQuery(`SELECT count\(\*\) FROM "election"`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-	mock.ExpectExec(`UPDATE "election"`).WillReturnError(driver.ErrBadConn)
-	mock.ExpectRollback()
-	done := make(chan bool, 1)
-	go func() { done <- service.TryWriteAsMaster(&MasterMetadata{Name: "node"}) }()
-	select {
-	case written := <-done:
-		require.False(t, written)
-	case <-time.After(2 * time.Second):
-		t.Fatal("election did not return after database failure")
+	return service, mock
+}
+
+func TestTryWriteAsMasterReturnsOnBadConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service, mock := newElectionTestService(t)
+		mock.ExpectQuery(`SELECT count\(\*\) FROM "election"`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+		mock.ExpectExec(`UPDATE "election"`).WillReturnError(driver.ErrBadConn)
+		mock.ExpectRollback()
+
+		// Executing on the parent connection would block until the transaction deadline.
+		start := time.Now()
+		require.False(t, service.TryWriteAsMaster(&MasterMetadata{Name: "node"}))
+		require.Less(t, time.Since(start), dbCallTimeout)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestElectionStatementsShareTransactionDeadline(t *testing.T) {
+	for _, stalled := range []string{"count", "update"} {
+		t.Run(stalled, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				service, mock := newElectionTestService(t)
+				count := mock.ExpectQuery(`SELECT count\(\*\) FROM "election"`)
+				if stalled == "count" {
+					count.WillDelayFor(2 * dbCallTimeout).WillReturnError(sqlmock.ErrCancelled)
+				} else {
+					// The update must use only the time left after the count.
+					count.WillDelayFor(dbCallTimeout / 2).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+					mock.ExpectExec(`UPDATE "election"`).WillDelayFor(2 * dbCallTimeout).WillReturnError(sqlmock.ErrCancelled)
+				}
+				mock.ExpectRollback()
+				start := time.Now()
+				require.False(t, service.TryWriteAsMaster(&MasterMetadata{Name: "node"}))
+				require.Equal(t, dbCallTimeout, time.Since(start))
+				require.NoError(t, mock.ExpectationsWereMet())
+			})
+		})
 	}
-	require.NoError(t, mock.ExpectationsWereMet())
 }

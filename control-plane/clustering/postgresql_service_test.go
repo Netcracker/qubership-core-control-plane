@@ -32,73 +32,64 @@ func TestPostgreSqlService_CreateElectionTable(t *testing.T) {
 
 func TestPostgreSqlService_InsertRecordOutdated(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.InsertRecordOutdated(&conn, &MasterMetadata{})
+		service.InsertRecordOutdated(t.Context(), &bun.Tx{}, &MasterMetadata{})
 	})
 }
 
 func TestPostgreSqlService_InsertRecord(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.InsertRecord(&conn, &MasterMetadata{})
+		service.InsertRecord(t.Context(), &bun.Tx{}, &MasterMetadata{})
 	})
 }
 
 func TestPostgreSqlService_DeleteAllRecords(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.DeleteAllRecords(&conn)
+		service.DeleteAllRecords(t.Context(), &bun.Tx{})
 	})
 }
 
 func TestPostgreSqlService_DeleteNotInternalRecords(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.DeleteNotInternalRecords(&conn)
+		service.DeleteNotInternalRecords(t.Context(), &bun.Tx{})
 	})
 }
 
 func TestPostgreSqlService_UpdateMasterRecord(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.UpdateMasterRecord(&conn, &MasterMetadata{})
+		service.UpdateMasterRecord(t.Context(), &bun.Tx{}, &MasterMetadata{})
 	})
 }
 
 func TestPostgreSqlService_ShiftSyncClock(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.ShiftSyncClock(&conn, 5*time.Second)
+		service.ShiftSyncClock(t.Context(), &bun.Tx{}, 5*time.Second)
 	})
 }
 
 func TestPostgreSqlService_ResetSyncClock(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.ResetSyncClock(&conn, "internal")
+		service.ResetSyncClock(t.Context(), &bun.Tx{}, "internal")
 	})
 }
 
 func TestPostgreSqlService_GetMaster(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.GetMaster(&conn)
+		service.GetMaster(t.Context(), &bun.Tx{})
 	})
 }
 
 func TestPostgreSqlService_Count(t *testing.T) {
 	service := &PostgreSqlService{}
-	conn := createTestConnection(t)
 	assert.Panics(t, func() {
-		service.Count(&conn)
+		service.Count(t.Context(), &bun.Tx{})
 	})
 }
 
@@ -110,7 +101,7 @@ func TestPostgreSqlService_Conn(t *testing.T) {
 
 func TestPostgreSqlService_WithTx(t *testing.T) {
 	service := &PostgreSqlService{&DbProviderStub{DbProviderStubError}}
-	err := service.WithTx(func(conn *bun.Conn) error {
+	err := service.WithTx(func(ctx context.Context, tx *bun.Tx) error {
 		return nil
 	})
 	assert.NotNil(t, err)

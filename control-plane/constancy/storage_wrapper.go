@@ -1,6 +1,7 @@
 package constancy
 
 import (
+	"context"
 	"database/sql"
 	"github.com/uptrace/bun"
 )
@@ -27,7 +28,7 @@ func (db *PGTxWrapperImpl) Commit(tx *bun.Tx) error {
 // PGConnWrapper pg.Conn
 type PGConnWrapper interface {
 	Model(conn *bun.SelectQuery, model interface{}) *bun.SelectQuery
-	Begin(conn *bun.Conn) (*bun.Tx, error)
+	Begin(ctx context.Context, conn *bun.Conn) (*bun.Tx, error)
 	Close(conn *bun.Conn) error
 }
 
@@ -38,7 +39,7 @@ func (db *PGConnWrapperImpl) Model(conn *bun.SelectQuery, model interface{}) *bu
 	return conn.Model(model)
 }
 
-func (db *PGConnWrapperImpl) Begin(conn *bun.Conn) (*bun.Tx, error) {
+func (db *PGConnWrapperImpl) Begin(ctx context.Context, conn *bun.Conn) (*bun.Tx, error) {
 	tx, err := conn.BeginTx(ctx, &sql.TxOptions{})
 	return &tx, err
 }
@@ -49,22 +50,22 @@ func (db *PGConnWrapperImpl) Close(conn *bun.Conn) error {
 
 // PGQueryWrapper pg.Query
 type PGQueryWrapper interface {
-	Select(conn *bun.Conn) *bun.SelectQuery
+	Select(tx *bun.Tx) *bun.SelectQuery
 	Where(query *bun.SelectQuery, condition string, params interface{}) *bun.SelectQuery
-	Scan(query *bun.SelectQuery) error
+	Scan(ctx context.Context, query *bun.SelectQuery) error
 }
 
 type PGQueryWrapperImpl struct {
 }
 
-func (q *PGQueryWrapperImpl) Select(conn *bun.Conn) *bun.SelectQuery {
-	return conn.NewSelect()
+func (q *PGQueryWrapperImpl) Select(tx *bun.Tx) *bun.SelectQuery {
+	return tx.NewSelect()
 }
 
 func (q *PGQueryWrapperImpl) Where(query *bun.SelectQuery, condition string, params interface{}) *bun.SelectQuery {
 	return query.Where(condition, params)
 }
 
-func (q *PGQueryWrapperImpl) Scan(query *bun.SelectQuery) error {
+func (q *PGQueryWrapperImpl) Scan(ctx context.Context, query *bun.SelectQuery) error {
 	return query.Scan(ctx)
 }

@@ -1,6 +1,7 @@
 package clustering
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/db"
@@ -43,35 +44,35 @@ func TestElectorService_ClusteringService_CreateWithExistDb_ErrorOnInternal(t *t
 
 func TestElectorService_ClusteringService_CreateWithExistDb_SeveralRecordsExist(t *testing.T) {
 	sqlServiceMock := NewSqlServiceMock(&DbProviderStub{nil})
-	_, err := sqlServiceMock.InsertRecord(nil, &MasterMetadata{Name: "test-record-1"})
+	_, err := sqlServiceMock.InsertRecord(t.Context(), nil, &MasterMetadata{Name: "test-record-1"})
 	if err != nil {
 		assert.FailNow(t, err.Error())
 	}
-	_, err = sqlServiceMock.InsertRecord(nil, &MasterMetadata{Name: "test-record-2"})
+	_, err = sqlServiceMock.InsertRecord(t.Context(), nil, &MasterMetadata{Name: "test-record-2"})
 	if err != nil {
 		assert.FailNow(t, err.Error())
 	}
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 2, count)
 	_, err = CreateWithExistDb(sqlServiceMock)
 	assert.Nil(t, err)
-	count, err = sqlServiceMock.Count(nil)
+	count, err = sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 1, count)
 }
 
 func TestElectorService_ClusteringService_CreateWithExistDb_SeveralRecordsExist_ErrorOnInternal(t *testing.T) {
 	sqlServiceMock := NewSqlServiceMock(&DbProviderStub{nil})
-	_, err := sqlServiceMock.InsertRecord(nil, &MasterMetadata{Name: "test-record-1"})
+	_, err := sqlServiceMock.InsertRecord(t.Context(), nil, &MasterMetadata{Name: "test-record-1"})
 	if err != nil {
 		assert.FailNow(t, err.Error())
 	}
-	_, err = sqlServiceMock.InsertRecord(nil, &MasterMetadata{Name: "test-record-2"})
+	_, err = sqlServiceMock.InsertRecord(t.Context(), nil, &MasterMetadata{Name: "test-record-2"})
 	if err != nil {
 		assert.FailNow(t, err.Error())
 	}
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 2, count)
 	sqlServiceMock.SetCustomResult(&CustomResult{0, sqlMockError}, 3)
@@ -136,7 +137,7 @@ func TestElectorService_ClusteringService_TryWriteAsMaster_OneRecord(t *testing.
 	}
 	electionRecord := &MasterMetadata{Name: "test-record"}
 
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 1, count)
 
@@ -195,7 +196,7 @@ func TestElectorService_ClusteringService_TryWriteAsMaster_NoRecords(t *testing.
 	electionRecord := &MasterMetadata{Name: "test-record"}
 
 	sqlServiceMock.ClearTable()
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 0, count)
 
@@ -216,9 +217,9 @@ func TestElectorService_ClusteringService_TryWriteAsMaster_SeveralRecords(t *tes
 	}
 	electionRecord := &MasterMetadata{Name: "test-record"}
 
-	_, err = sqlServiceMock.InsertRecordOutdated(nil, electionRecord)
+	_, err = sqlServiceMock.InsertRecordOutdated(t.Context(), nil, electionRecord)
 	assert.Nil(t, err)
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 2, count)
 
@@ -287,16 +288,16 @@ func TestElectorService_ClusteringService_TryWriteAsMaster_RestoreElectionTable_
 	}
 	electionRecord := &MasterMetadata{Name: "test-record"}
 
-	_, err = sqlServiceMock.InsertRecordOutdated(nil, electionRecord)
+	_, err = sqlServiceMock.InsertRecordOutdated(t.Context(), nil, electionRecord)
 	assert.Nil(t, err)
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 2, count)
 
 	sqlServiceMock.SetCustomResult(&CustomResult{0, sqlMockError}, 2)
 	written := electionSrv.TryWriteAsMaster(electionRecord)
 	assert.False(t, written)
-	count, err = sqlServiceMock.Count(nil)
+	count, err = sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 2, count)
 }
@@ -309,16 +310,16 @@ func TestElectorService_ClusteringService_TryWriteAsMaster_RestoreElectionTable_
 	}
 	electionRecord := &MasterMetadata{Name: "test-record"}
 
-	_, err = sqlServiceMock.InsertRecordOutdated(nil, electionRecord)
+	_, err = sqlServiceMock.InsertRecordOutdated(t.Context(), nil, electionRecord)
 	assert.Nil(t, err)
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 2, count)
 
 	sqlServiceMock.SetCustomResult(&CustomResult{0, sqlMockError}, 3)
 	written := electionSrv.TryWriteAsMaster(electionRecord)
 	assert.False(t, written)
-	count, err = sqlServiceMock.Count(nil)
+	count, err = sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 0, count)
 }
@@ -330,7 +331,7 @@ func TestElectorService_ClusteringService_GetMaster(t *testing.T) {
 		assert.FailNow(t, err.Error())
 	}
 
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 1, count)
 	masterRecord, err := electionSrv.GetMaster()
@@ -348,7 +349,7 @@ func TestElectorService_ClusteringService_GetMaster_NoRecords(t *testing.T) {
 	}
 
 	sqlServiceMock.ClearTable()
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 0, count)
 	_, err = electionSrv.GetMaster()
@@ -362,11 +363,11 @@ func TestElectorService_ClusteringService_ShiftSyncClock(t *testing.T) {
 		assert.FailNow(t, err.Error())
 	}
 
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 1, count)
 
-	master, err := sqlServiceMock.GetMaster(nil)
+	master, err := sqlServiceMock.GetMaster(t.Context(), nil)
 	if !assert.Nil(t, err) {
 		assert.FailNow(t, err.Error())
 	}
@@ -377,7 +378,7 @@ func TestElectorService_ClusteringService_ShiftSyncClock(t *testing.T) {
 		assert.FailNow(t, err.Error())
 	}
 
-	master, err = sqlServiceMock.GetMaster(nil)
+	master, err = sqlServiceMock.GetMaster(t.Context(), nil)
 	if !assert.Nil(t, err) {
 		assert.FailNow(t, err.Error())
 	}
@@ -394,7 +395,7 @@ func TestElectorService_ClusteringService_ShiftSyncClock_NoRecords(t *testing.T)
 	}
 
 	sqlServiceMock.ClearTable()
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 0, count)
 	err = electionSrv.ShiftSyncClock(1 * time.Hour)
@@ -408,11 +409,11 @@ func TestElectorService_ClusteringService_ResetSyncClock(t *testing.T) {
 		assert.FailNow(t, err.Error())
 	}
 
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 1, count)
 
-	master, err := sqlServiceMock.GetMaster(nil)
+	master, err := sqlServiceMock.GetMaster(t.Context(), nil)
 	if !assert.Nil(t, err) {
 		assert.FailNow(t, err.Error())
 	}
@@ -423,7 +424,7 @@ func TestElectorService_ClusteringService_ResetSyncClock(t *testing.T) {
 		assert.FailNow(t, err.Error())
 	}
 
-	master, err = sqlServiceMock.GetMaster(nil)
+	master, err = sqlServiceMock.GetMaster(t.Context(), nil)
 	if !assert.Nil(t, err) {
 		assert.FailNow(t, err.Error())
 	}
@@ -440,7 +441,7 @@ func TestElectorService_ClusteringService_ResetSyncClock_NoRecords(t *testing.T)
 	}
 
 	sqlServiceMock.ClearTable()
-	count, err := sqlServiceMock.Count(nil)
+	count, err := sqlServiceMock.Count(t.Context(), nil)
 	assert.Nil(t, err)
 	assert.Equal(t, 0, count)
 	err = electionSrv.ResetSyncClock("internal")
@@ -492,7 +493,7 @@ func (m *SqlServiceMock) CreateElectionTable(cnn *bun.Conn) (sql.Result, error) 
 	return nil, nil
 }
 
-func (m *SqlServiceMock) InsertRecordOutdated(cnn *bun.Conn, record *MasterMetadata) (int64, error) {
+func (m *SqlServiceMock) InsertRecordOutdated(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return int64(cRes.Result), cRes.Error
 	}
@@ -501,7 +502,7 @@ func (m *SqlServiceMock) InsertRecordOutdated(cnn *bun.Conn, record *MasterMetad
 	return 1, nil
 }
 
-func (m *SqlServiceMock) InsertRecord(cnn *bun.Conn, record *MasterMetadata) (int64, error) {
+func (m *SqlServiceMock) InsertRecord(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return int64(cRes.Result), cRes.Error
 	}
@@ -511,7 +512,7 @@ func (m *SqlServiceMock) InsertRecord(cnn *bun.Conn, record *MasterMetadata) (in
 	return 1, nil
 }
 
-func (m *SqlServiceMock) DeleteAllRecords(cnn *bun.Conn) (int64, error) {
+func (m *SqlServiceMock) DeleteAllRecords(ctx context.Context, tx *bun.Tx) (int64, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return int64(cRes.Result), cRes.Error
 	}
@@ -520,7 +521,7 @@ func (m *SqlServiceMock) DeleteAllRecords(cnn *bun.Conn) (int64, error) {
 	return int64(affectedRowsCount), nil
 }
 
-func (m *SqlServiceMock) DeleteNotInternalRecords(cnn *bun.Conn) (int64, error) {
+func (m *SqlServiceMock) DeleteNotInternalRecords(ctx context.Context, tx *bun.Tx) (int64, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return int64(cRes.Result), cRes.Error
 	}
@@ -535,7 +536,7 @@ func (m *SqlServiceMock) DeleteNotInternalRecords(cnn *bun.Conn) (int64, error) 
 	return int64(affectedRowsCount), nil
 }
 
-func (m *SqlServiceMock) UpdateMasterRecord(cnn *bun.Conn, record *MasterMetadata) (int64, error) {
+func (m *SqlServiceMock) UpdateMasterRecord(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return int64(cRes.Result), cRes.Error
 	}
@@ -551,7 +552,7 @@ func (m *SqlServiceMock) UpdateMasterRecord(cnn *bun.Conn, record *MasterMetadat
 	return int64(affectedRowsCount), nil
 }
 
-func (m *SqlServiceMock) ShiftSyncClock(cnn *bun.Conn, d time.Duration) (int64, error) {
+func (m *SqlServiceMock) ShiftSyncClock(ctx context.Context, tx *bun.Tx, d time.Duration) (int64, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return int64(cRes.Result), cRes.Error
 	}
@@ -562,7 +563,7 @@ func (m *SqlServiceMock) ShiftSyncClock(cnn *bun.Conn, d time.Duration) (int64, 
 	return 1, nil
 }
 
-func (m *SqlServiceMock) ResetSyncClock(cnn *bun.Conn, recordName string) (int64, error) {
+func (m *SqlServiceMock) ResetSyncClock(ctx context.Context, tx *bun.Tx, recordName string) (int64, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return int64(cRes.Result), cRes.Error
 	}
@@ -579,7 +580,7 @@ func (m *SqlServiceMock) ResetSyncClock(cnn *bun.Conn, recordName string) (int64
 	return int64(affectedRowsCount), nil
 }
 
-func (m *SqlServiceMock) GetMaster(cnn *bun.Conn) (*MasterMetadata, error) {
+func (m *SqlServiceMock) GetMaster(ctx context.Context, tx *bun.Tx) (*MasterMetadata, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return nil, cRes.Error
 	}
@@ -589,7 +590,7 @@ func (m *SqlServiceMock) GetMaster(cnn *bun.Conn) (*MasterMetadata, error) {
 	return m.masterMetadata[0], nil
 }
 
-func (m *SqlServiceMock) Count(cnn *bun.Conn) (int, error) {
+func (m *SqlServiceMock) Count(ctx context.Context, tx *bun.Tx) (int, error) {
 	if cRes := m.returnCustomResponseIfCounted(); cRes != nil {
 		return cRes.Result, cRes.Error
 	}
@@ -600,8 +601,8 @@ func (m *SqlServiceMock) Conn() (*bun.Conn, error) {
 	return m.dbProvider.GetConn(ctx)
 }
 
-func (m *SqlServiceMock) WithTx(f func(conn *bun.Conn) error) error {
-	return f(nil)
+func (m *SqlServiceMock) WithTx(f func(ctx context.Context, tx *bun.Tx) error) error {
+	return f(ctx, nil)
 }
 
 func (m *SqlServiceMock) ClearTable() {

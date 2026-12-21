@@ -20,6 +20,7 @@ import (
 	"github.com/uptrace/bun/migrate"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var ctx context.Context
@@ -46,7 +47,7 @@ type Storage interface {
 	FindAllRouteConfigs() ([]*domain.RouteConfiguration, error)
 	FindAllNodeGroups() ([]*domain.NodeGroup, error)
 	FindAllListeners() ([]*domain.Listener, error)
-	WithTx(f func(conn *bun.Conn) error) error
+	WithTx(f func(ctx context.Context, tx *bun.Tx) error) error
 	BeforeQuery(ctx context.Context, queryEvent *bun.QueryEvent) context.Context
 	AfterQuery(ctx context.Context, queryEvent *bun.QueryEvent)
 	FindAllDeploymentVersions() ([]*domain.DeploymentVersion, error)
@@ -328,8 +329,8 @@ func (p *DbaasAggregatorLogicalDbProvider) GetConnection(dbType string, classifi
 
 func (s *StorageImpl) SaveCluster(cluster *domain.Cluster) error {
 	log.DebugC(ctx, "AddCluster cluster to db: %+v", cluster)
-	if err := s.WithTx(func(cnn *bun.Conn) error {
-		_, err := cnn.NewInsert().Model(&cluster).Exec(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		_, err := tx.NewInsert().Model(&cluster).Exec(ctx)
 		return err
 	}); err != nil {
 		log.ErrorC(ctx, "Error save cluster db: %v", err.Error())
@@ -340,8 +341,8 @@ func (s *StorageImpl) SaveCluster(cluster *domain.Cluster) error {
 
 func (s *StorageImpl) SaveNamespace(namespace *domain.Namespace) error {
 	log.DebugC(ctx, "AddNamespace to db: %+v", namespace)
-	if err := s.WithTx(func(cnn *bun.Conn) error {
-		_, err := cnn.NewInsert().Model(namespace).Exec(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		_, err := tx.NewInsert().Model(namespace).Exec(ctx)
 		return err
 	}); err != nil {
 		log.ErrorC(ctx, "Error save namespace db: %v", err.Error())
@@ -352,8 +353,8 @@ func (s *StorageImpl) SaveNamespace(namespace *domain.Namespace) error {
 
 func (s *StorageImpl) UpdateNamespaceByOldNamespace(namespace *domain.Namespace, oldNamespace string) error {
 	log.DebugC(ctx, "UpdateNamespace to db: %+v", namespace)
-	if err := s.WithTx(func(cnn *bun.Conn) error {
-		_, err := cnn.NewUpdate().Model(namespace).Set("namespace = ?", namespace.Namespace).Where("namespace = ?", oldNamespace).Exec(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		_, err := tx.NewUpdate().Model(namespace).Set("namespace = ?", namespace.Namespace).Where("namespace = ?", oldNamespace).Exec(ctx)
 		return err
 	}); err != nil {
 		log.ErrorC(ctx, "Error update namespace db: %v", err.Error())
@@ -364,8 +365,8 @@ func (s *StorageImpl) UpdateNamespaceByOldNamespace(namespace *domain.Namespace,
 
 func (s *StorageImpl) UpdateVirtualHostDomainByOldDomain(domain *domain.VirtualHostDomain, oldDomain string) error {
 	log.DebugC(ctx, "UpdateVirtualHostDomain to db: %+v", domain)
-	if err := s.WithTx(func(cnn *bun.Conn) error {
-		_, err := cnn.NewUpdate().Model(domain).Set("domain = ?", domain.Domain).Where("domain = ?", oldDomain).Exec(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		_, err := tx.NewUpdate().Model(domain).Set("domain = ?", domain.Domain).Where("domain = ?", oldDomain).Exec(ctx)
 		return err
 	}); err != nil {
 		log.ErrorC(ctx, "Error update namespace db: %v", err.Error())
@@ -376,8 +377,8 @@ func (s *StorageImpl) UpdateVirtualHostDomainByOldDomain(domain *domain.VirtualH
 
 func (s *StorageImpl) FindAllClusters() ([]*domain.Cluster, error) {
 	var result []*domain.Cluster
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Relation("NodeGroups").
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Relation("NodeGroups").
 			//Relation("Endpoints").
 			//Relation("Endpoints.HashPolicies").
 			Scan(ctx)
@@ -390,8 +391,8 @@ func (s *StorageImpl) FindAllClusters() ([]*domain.Cluster, error) {
 
 func (s *StorageImpl) FindAllRouteConfigs() ([]*domain.RouteConfiguration, error) {
 	var result []*domain.RouteConfiguration
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).
 			//Column("route_configuration.*").
 			//Relation("VirtualHosts").
 			//Relation("VirtualHosts.Routes").
@@ -408,8 +409,8 @@ func (s *StorageImpl) FindAllRouteConfigs() ([]*domain.RouteConfiguration, error
 
 func (s *StorageImpl) FindAllNodeGroups() ([]*domain.NodeGroup, error) {
 	var result []*domain.NodeGroup
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).
 			//Relation("Clusters").
 			Scan(ctx)
 	}); err != nil {
@@ -421,8 +422,8 @@ func (s *StorageImpl) FindAllNodeGroups() ([]*domain.NodeGroup, error) {
 
 func (s *StorageImpl) FindAllListeners() ([]*domain.Listener, error) {
 	var result []*domain.Listener
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all listeners caused error: %v", err)
 		return nil, err
@@ -430,51 +431,45 @@ func (s *StorageImpl) FindAllListeners() ([]*domain.Listener, error) {
 	return result, nil
 }
 
-func (s *StorageImpl) WithTx(f func(conn *bun.Conn) error) error {
-	return s.usingDb(func(cnn *bun.Conn) error {
-		tx, err := s.PGConn.Begin(cnn)
-		if err != nil {
-			return err
-		}
-		defer s.PGTx.Rollback(tx)
+// Allow bulk writes and full-table reads more time than election queries.
+const storageTxTimeout = 30 * time.Second
 
-		if err := f(cnn); err != nil {
-			return err
-		}
-		return s.PGTx.Commit(tx)
-	})
+func (s *StorageImpl) WithTx(f func(ctx context.Context, tx *bun.Tx) error) error {
+	return s.withTx(context.Background(), f)
 }
 
-func (s *StorageImpl) WithTxBatch(f func(tx BatchStorage) error) error {
-	return s.usingDb(func(conn *bun.Conn) error {
-		tx, err := s.PGConn.Begin(conn)
-		if err != nil {
-			return err
-		}
-		defer s.PGTx.Rollback(tx)
+func (s *StorageImpl) withTx(parent context.Context, f func(ctx context.Context, tx *bun.Tx) error) error {
+	ctx, cancel := context.WithTimeout(parent, storageTxTimeout)
+	defer cancel()
 
-		if err := f(&PgBatchStorage{conn: conn}); err != nil {
-			return err
-		}
-		return s.PGTx.Commit(tx)
-	})
-}
-
-func (s *StorageImpl) usingDb(f func(conn *bun.Conn) error) error {
-	cnn, err := s.DbProvider.GetConn(ctx)
+	conn, err := s.DbProvider.GetConn(ctx)
 	if err != nil {
 		return err
 	}
-	defer s.PGConn.Close(cnn)
-	return f(cnn)
+	defer s.PGConn.Close(conn)
+
+	tx, err := s.PGConn.Begin(ctx, conn)
+	if err != nil {
+		return err
+	}
+	defer s.PGTx.Rollback(tx)
+	if err := f(ctx, tx); err != nil {
+		return err
+	}
+	return s.PGTx.Commit(tx)
+}
+
+func (s *StorageImpl) WithTxBatch(f func(tx BatchStorage) error) error {
+	return s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return f(&PgBatchStorage{ctx: ctx, tx: tx})
+	})
 }
 
 func (s *StorageImpl) cleanupSchema(ctx context.Context) error {
-	s.WithTx(func(conn *bun.Conn) error {
-		_, err := conn.ExecContext(ctx, "delete from clusters")
+	return s.withTx(ctx, func(ctx context.Context, tx *bun.Tx) error {
+		_, err := tx.ExecContext(ctx, "delete from clusters")
 		return err
 	})
-	return nil
 }
 
 // ===========================
@@ -491,8 +486,8 @@ func (s StorageImpl) AfterQuery(ctx context.Context, queryEvent *bun.QueryEvent)
 
 func (s *StorageImpl) FindAllDeploymentVersions() ([]*domain.DeploymentVersion, error) {
 	var result []*domain.DeploymentVersion
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Deployment Versions caused error: %v", err)
 		return nil, err
@@ -502,8 +497,8 @@ func (s *StorageImpl) FindAllDeploymentVersions() ([]*domain.DeploymentVersion, 
 
 func (s *StorageImpl) FindAllEndpoints() ([]*domain.Endpoint, error) {
 	var result []*domain.Endpoint
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Endpoints caused error: %v", err)
 		return nil, err
@@ -513,8 +508,8 @@ func (s *StorageImpl) FindAllEndpoints() ([]*domain.Endpoint, error) {
 
 func (s *StorageImpl) FindAllVirtualHosts() ([]*domain.VirtualHost, error) {
 	var result []*domain.VirtualHost
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Virtual Hosts caused error: %v", err)
 		return nil, err
@@ -524,8 +519,8 @@ func (s *StorageImpl) FindAllVirtualHosts() ([]*domain.VirtualHost, error) {
 
 func (s *StorageImpl) FindAllVirtualHostDomains() ([]*domain.VirtualHostDomain, error) {
 	var result []*domain.VirtualHostDomain
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Virtual Host Domains caused error: %v", err)
 		return nil, err
@@ -535,8 +530,8 @@ func (s *StorageImpl) FindAllVirtualHostDomains() ([]*domain.VirtualHostDomain, 
 
 func (s *StorageImpl) FindAllNamespaces() ([]*domain.Namespace, error) {
 	var result []*domain.Namespace
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Namespaces caused error: %v", err)
 		return nil, err
@@ -546,8 +541,8 @@ func (s *StorageImpl) FindAllNamespaces() ([]*domain.Namespace, error) {
 
 func (s *StorageImpl) FindAllRoutes() ([]*domain.Route, error) {
 	var result []*domain.Route
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Routes caused error: %v", err)
 		return nil, err
@@ -557,8 +552,8 @@ func (s *StorageImpl) FindAllRoutes() ([]*domain.Route, error) {
 
 func (s *StorageImpl) FindAllHeaderMatchers() ([]*domain.HeaderMatcher, error) {
 	var result []*domain.HeaderMatcher
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Header Matchers caused error: %v", err)
 		return nil, err
@@ -568,8 +563,8 @@ func (s *StorageImpl) FindAllHeaderMatchers() ([]*domain.HeaderMatcher, error) {
 
 func (s *StorageImpl) FindAllHashPolicies() ([]*domain.HashPolicy, error) {
 	var result []*domain.HashPolicy
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Hash Policies caused error: %v", err)
 		return nil, err
@@ -579,8 +574,8 @@ func (s *StorageImpl) FindAllHashPolicies() ([]*domain.HashPolicy, error) {
 
 func (s *StorageImpl) FindAllRetryPolicies() ([]*domain.RetryPolicy, error) {
 	var result []*domain.RetryPolicy
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Retry Policies caused error: %v", err)
 		return nil, err
@@ -590,8 +585,8 @@ func (s *StorageImpl) FindAllRetryPolicies() ([]*domain.RetryPolicy, error) {
 
 func (s *StorageImpl) FindAllClustersNodeGroups() ([]*domain.ClustersNodeGroup, error) {
 	var result []*domain.ClustersNodeGroup
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all ClustersNodeGroup caused error: %v", err)
 		return nil, err
@@ -612,27 +607,24 @@ func (s *StorageImpl) FindAllListenerWasmFilters() ([]*domain.ListenersWasmFilte
 
 // TODO performance gap
 func (s *StorageImpl) Generate(uniqEntity domain.Unique) error {
-	if uniqEntity.GetId() == 0 {
-		err := s.WithTx(func(conn *bun.Conn) error {
-			var id int32
-			err := conn.QueryRowContext(ctx, "select nextval(?)", uniqEntity.TableName()+"_id_seq").Scan(&id)
-			if err != nil {
-				return err
-			}
-			uniqEntity.SetId(id)
-			return nil
-		})
-		if err != nil {
-			return err
-		}
+	if uniqEntity.GetId() != 0 {
+		return nil
 	}
+
+	var id int32
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.QueryRowContext(ctx, "select nextval(?)", uniqEntity.TableName()+"_id_seq").Scan(&id)
+	}); err != nil {
+		return err
+	}
+	uniqEntity.SetId(id)
 	return nil
 }
 
 func (s *StorageImpl) FindAllEnvoyConfigVersions() ([]*domain.EnvoyConfigVersion, error) {
 	var result []*domain.EnvoyConfigVersion
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all EnvoyConfigVersions caused error: %v", err)
 		return nil, err
@@ -642,8 +634,8 @@ func (s *StorageImpl) FindAllEnvoyConfigVersions() ([]*domain.EnvoyConfigVersion
 
 func (s *StorageImpl) FindAllVirtualHostsDomains() ([]*domain.VirtualHostDomain, error) {
 	var result []*domain.VirtualHostDomain
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all VirtualHostDomains caused error: %v", err)
 		return nil, err
@@ -653,8 +645,8 @@ func (s *StorageImpl) FindAllVirtualHostsDomains() ([]*domain.VirtualHostDomain,
 
 func (s *StorageImpl) FindAllHealthChecks() ([]*domain.HealthCheck, error) {
 	var result []*domain.HealthCheck
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all HealthChecks caused error: %v", err)
 		return nil, err
@@ -664,8 +656,8 @@ func (s *StorageImpl) FindAllHealthChecks() ([]*domain.HealthCheck, error) {
 
 func (s *StorageImpl) FindAllTlsConfigs() ([]*domain.TlsConfig, error) {
 	var result []*domain.TlsConfig
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all TlsConfigs caused error: %v", err)
 		return nil, err
@@ -675,8 +667,8 @@ func (s *StorageImpl) FindAllTlsConfigs() ([]*domain.TlsConfig, error) {
 
 func (s *StorageImpl) FindAllTlsConfigsNodeGroups() ([]*domain.TlsConfigsNodeGroups, error) {
 	var result []*domain.TlsConfigsNodeGroups
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all TlsConfigsNodeGroups caused error: %v", err)
 		return nil, err
@@ -686,8 +678,8 @@ func (s *StorageImpl) FindAllTlsConfigsNodeGroups() ([]*domain.TlsConfigsNodeGro
 
 func (s *StorageImpl) FindWasmFilters() ([]*domain.WasmFilter, error) {
 	var result []*domain.WasmFilter
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all WasmFilters caused error: %v", err)
 		return nil, err
@@ -697,8 +689,8 @@ func (s *StorageImpl) FindWasmFilters() ([]*domain.WasmFilter, error) {
 
 func (s *StorageImpl) FindAllCompositeSatellites() ([]*domain.CompositeSatellite, error) {
 	var result []*domain.CompositeSatellite
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all CompositeSatellites caused error: %v", err)
 		return nil, err
@@ -708,8 +700,8 @@ func (s *StorageImpl) FindAllCompositeSatellites() ([]*domain.CompositeSatellite
 
 func (s *StorageImpl) FindAllStatefulSessionConfigs() ([]*domain.StatefulSession, error) {
 	var result []*domain.StatefulSession
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all StatefulSessionConfigs caused error: %v", err)
 		return nil, err
@@ -719,8 +711,8 @@ func (s *StorageImpl) FindAllStatefulSessionConfigs() ([]*domain.StatefulSession
 
 func (s *StorageImpl) FindAllElectionRecords() ([]*clustering.MasterMetadata, error) {
 	var result []*clustering.MasterMetadata
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all ElectionRecords caused error: %v", err)
 		return nil, err
@@ -730,8 +722,8 @@ func (s *StorageImpl) FindAllElectionRecords() ([]*clustering.MasterMetadata, er
 
 func (s *StorageImpl) FindAllRateLimits() ([]*domain.RateLimit, error) {
 	var result []*domain.RateLimit
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all RateLimits caused error: %v", err)
 		return nil, err
@@ -741,8 +733,8 @@ func (s *StorageImpl) FindAllRateLimits() ([]*domain.RateLimit, error) {
 
 func (s *StorageImpl) FindAllMicroserviceVersions() ([]*domain.MicroserviceVersion, error) {
 	var result []*domain.MicroserviceVersion
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all MicroserviceVersions caused error: %v", err)
 		return nil, err
@@ -752,8 +744,8 @@ func (s *StorageImpl) FindAllMicroserviceVersions() ([]*domain.MicroserviceVersi
 
 func (s *StorageImpl) FindAllExtAuthzFilters() ([]*domain.ExtAuthzFilter, error) {
 	var result []*domain.ExtAuthzFilter
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all ExtAuthzFilters caused error: %v", err)
 		return nil, err
@@ -763,8 +755,8 @@ func (s *StorageImpl) FindAllExtAuthzFilters() ([]*domain.ExtAuthzFilter, error)
 
 func (s *StorageImpl) FindAllCircuitBreakers() ([]*domain.CircuitBreaker, error) {
 	var result []*domain.CircuitBreaker
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all CircuitBreaker caused error: %v", err)
 		return nil, err
@@ -774,8 +766,8 @@ func (s *StorageImpl) FindAllCircuitBreakers() ([]*domain.CircuitBreaker, error)
 
 func (s *StorageImpl) FindAllThresholds() ([]*domain.Threshold, error) {
 	var result []*domain.Threshold
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all Threshold caused error: %v", err)
 		return nil, err
@@ -785,8 +777,8 @@ func (s *StorageImpl) FindAllThresholds() ([]*domain.Threshold, error) {
 
 func (s *StorageImpl) FindAllTcpKeepalives() ([]*domain.TcpKeepalive, error) {
 	var result []*domain.TcpKeepalive
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all TcpKeepalives caused error: %v", err)
 		return nil, err
@@ -812,7 +804,7 @@ func (s *StorageImpl) Migrate(ctx context.Context, db *bun.DB, migrations *migra
 		return gerrors.WrapPrefix(err, "error during beginning lock transaction", 0)
 	}
 	defer lockTx.Rollback()
-	_, err = lockTx.Exec(bunInsertLockQuery)
+	_, err = lockTx.ExecContext(ctx, bunInsertLockQuery)
 	if err != nil {
 		log.ErrorC(ctx, "Failed to execute lock request")
 		return gerrors.WrapPrefix(err, "failed to execute lock request", 0)
@@ -859,7 +851,7 @@ func (s *StorageImpl) ActualizeNamespacesInDbAndEnv(ctx context.Context) error {
 		return gerrors.WrapPrefix(err, "error during beginning lock transaction", 0)
 	}
 	defer lockTx.Rollback()
-	_, err = lockTx.Exec(bunInsertLockQuery)
+	_, err = lockTx.ExecContext(ctx, bunInsertLockQuery)
 	if err != nil {
 		log.ErrorC(ctx, "Failed to execute lock request")
 		return gerrors.WrapPrefix(err, "failed to execute lock request", 0)
@@ -887,7 +879,7 @@ func (s *StorageImpl) ActualizeNamespacesInDbAndEnv(ctx context.Context) error {
 			log.InfoC(ctx, "Update namespace in database")
 			oldNamespace := namespaceFromDb.Namespace
 			namespaceFromDb.Namespace = namespaceFromEnv
-			s.UpdateNamespaceByOldNamespace(namespaceFromDb, oldNamespace)
+			return s.UpdateNamespaceByOldNamespace(namespaceFromDb, oldNamespace)
 		}
 	} else {
 		log.InfoC(ctx, "No namespace in database. Namespace in env variables:%v. Start replace namespace in virtual host domains", namespaceFromEnv)
@@ -897,7 +889,7 @@ func (s *StorageImpl) ActualizeNamespacesInDbAndEnv(ctx context.Context) error {
 			return err
 		}
 		log.InfoC(ctx, "Save new namespace in database")
-		s.SaveNamespace(&domain.Namespace{Namespace: namespaceFromEnv})
+		return s.SaveNamespace(&domain.Namespace{Namespace: namespaceFromEnv})
 	}
 	return nil
 }
@@ -913,7 +905,9 @@ func (s *StorageImpl) replaceNamespaceInDomains(newNamespace string) error {
 		var isReplaced bool
 		domain.Domain, isReplaced = replaceNamespaceInDomain(domain.Domain, newNamespace)
 		if isReplaced {
-			s.UpdateVirtualHostDomainByOldDomain(domain, oldDomain)
+			if err := s.UpdateVirtualHostDomainByOldDomain(domain, oldDomain); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -935,8 +929,8 @@ func replaceNamespaceInDomain(domain string, namespace string) (newDomain string
 
 func (s *StorageImpl) FindLuaFilters() ([]*domain.LuaFilter, error) {
 	var result []*domain.LuaFilter
-	if err := s.WithTx(func(conn *bun.Conn) error {
-		return conn.NewSelect().Model(&result).Scan(ctx)
+	if err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		return tx.NewSelect().Model(&result).Scan(ctx)
 	}); err != nil {
 		log.ErrorC(ctx, "Select all LuaFilters caused error: %v", err)
 		return nil, err
