@@ -786,6 +786,15 @@ func (s *StorageImpl) FindAllTcpKeepalives() ([]*domain.TcpKeepalive, error) {
 	return result, nil
 }
 
+// Bound the wait for the lock without expiring the transaction that holds it
+// while migrations or namespace updates are still running.
+func acquireMigrationLock(parent context.Context, tx *bun.Tx) error {
+	ctx, cancel := context.WithTimeout(parent, storageTxTimeout)
+	defer cancel()
+	_, err := tx.ExecContext(ctx, bunInsertLockQuery)
+	return err
+}
+
 func (s *StorageImpl) Migrate(ctx context.Context, db *bun.DB, migrations *migrate.Migrations) error {
 	migrator := migrate.NewMigrator(db, migrations, migrate.WithMarkAppliedOnSuccess(true))
 	log.Info("Run db evolutions...")
@@ -804,8 +813,7 @@ func (s *StorageImpl) Migrate(ctx context.Context, db *bun.DB, migrations *migra
 		return gerrors.WrapPrefix(err, "error during beginning lock transaction", 0)
 	}
 	defer lockTx.Rollback()
-	_, err = lockTx.ExecContext(ctx, bunInsertLockQuery)
-	if err != nil {
+	if err := acquireMigrationLock(ctx, &lockTx); err != nil {
 		log.ErrorC(ctx, "Failed to execute lock request")
 		return gerrors.WrapPrefix(err, "failed to execute lock request", 0)
 	}
@@ -851,8 +859,7 @@ func (s *StorageImpl) ActualizeNamespacesInDbAndEnv(ctx context.Context) error {
 		return gerrors.WrapPrefix(err, "error during beginning lock transaction", 0)
 	}
 	defer lockTx.Rollback()
-	_, err = lockTx.ExecContext(ctx, bunInsertLockQuery)
-	if err != nil {
+	if err := acquireMigrationLock(ctx, &lockTx); err != nil {
 		log.ErrorC(ctx, "Failed to execute lock request")
 		return gerrors.WrapPrefix(err, "failed to execute lock request", 0)
 	}

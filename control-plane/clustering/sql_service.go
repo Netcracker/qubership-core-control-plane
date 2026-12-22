@@ -43,6 +43,8 @@ func NewPostgreSqlService(dbProvider db.DBProvider) *PostgreSqlService {
 }
 
 func (p *PostgreSqlService) CreateElectionTable(cnn *bun.Conn) (sql.Result, error) {
+	ctx, cancel := newDBContext()
+	defer cancel()
 	return cnn.NewCreateTable().Model(&MasterMetadata{}).IfNotExists().Exec(ctx)
 }
 

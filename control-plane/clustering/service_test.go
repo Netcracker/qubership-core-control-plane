@@ -277,7 +277,7 @@ func TestElectorService_ClusteringService_TryWriteAsMaster_UpdateAsMaster_Severa
 
 	sqlServiceMock.SetCustomResult(&CustomResult{2, nil}, 2)
 	written := electionSrv.TryWriteAsMaster(electionRecord)
-	assert.True(t, written)
+	assert.False(t, written)
 }
 
 func TestElectorService_ClusteringService_TryWriteAsMaster_RestoreElectionTable_DeleteAllRecordsError(t *testing.T) {

@@ -112,7 +112,7 @@ func (c *NodeInfoServicePG) updateAsMaster(ctx context.Context, tx *bun.Tx, elec
 	}
 
 	// Several rows affected
-	return true, fmt.Errorf("affected several rows: %d", rowsAffected)
+	return false, fmt.Errorf("affected several rows: %d", rowsAffected)
 }
 
 func (c *NodeInfoServicePG) restoreElectionTable(ctx context.Context, tx *bun.Tx, electionRecord *MasterMetadata, erase bool) (bool, error) {
@@ -155,12 +155,21 @@ func (c *NodeInfoServicePG) TryWriteAsMaster(electionRecord *MasterMetadata) boo
 		return nerror
 	}); err != nil {
 		log.Warn("Writing election info caused error: %v", err.Error())
+		return false
 	}
-	if writtenAsMaster {
-		writtenMaster, _ := c.GetMaster()
-		electionRecord.Id = writtenMaster.Id
+	if !writtenAsMaster {
+		return false
 	}
-	return writtenAsMaster
+	writtenMaster, err := c.GetMaster()
+	if err != nil {
+		log.Warn("Reading back master record failed: %v", err)
+		return false
+	}
+	if !electionRecord.EqualsByNameAndNodeInfo(writtenMaster) {
+		return false
+	}
+	electionRecord.Id = writtenMaster.Id
+	return true
 }
 
 func (c *NodeInfoServicePG) GetMaster() (*MasterMetadata, error) {

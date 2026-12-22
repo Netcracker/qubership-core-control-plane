@@ -71,3 +71,49 @@ func TestElectionStatementsShareTransactionDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestElectionRequiresCommittedLease(t *testing.T) {
+	for _, failure := range []string{"commit", "read back", "other master"} {
+		t.Run(failure, func(t *testing.T) {
+			service, mock := newElectionTestService(t)
+			mock.ExpectQuery(`SELECT count\(\*\) FROM "election"`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+			mock.ExpectExec(`UPDATE "election"`).WillReturnResult(sqlmock.NewResult(0, 1))
+			commit := mock.ExpectCommit()
+			switch failure {
+			case "commit":
+				commit.WillReturnError(sqlMockError)
+			case "read back":
+				mock.ExpectBegin()
+				mock.ExpectQuery("SELECT").WillReturnError(sqlMockError)
+				mock.ExpectRollback()
+			case "other master":
+				mock.ExpectBegin()
+				mock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(42, "other-node"))
+				mock.ExpectCommit()
+			}
+			record := &MasterMetadata{Name: "node"}
+			require.False(t, service.TryWriteAsMaster(record))
+			require.Zero(t, record.Id)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestCreateElectionTableDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sqldb, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		database := bun.NewDB(sqldb, pgdialect.New())
+		defer database.Close()
+		service := NewPostgreSqlService(&electionDBProvider{db: database})
+		conn, err := service.Conn()
+		require.NoError(t, err)
+		defer conn.Close()
+		mock.ExpectExec("CREATE TABLE").WillDelayFor(2 * dbCallTimeout).WillReturnResult(sqlmock.NewResult(0, 0))
+		start := time.Now()
+		_, err = service.CreateElectionTable(conn)
+		require.ErrorIs(t, err, sqlmock.ErrCancelled)
+		require.Equal(t, dbCallTimeout, time.Since(start))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
