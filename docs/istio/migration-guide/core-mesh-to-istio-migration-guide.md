@@ -22,7 +22,7 @@ All namespaces of the same Composite Deployment must be enrolled into the mesh s
 
 ### Environment Migration to Istio
 
-Cloud-Core supports Istio since version 10.4.x (release 27.1).
+Cloud-Core supports Istio since version 10.5.x (release 27.1).
 
 Migration of the existing namespace to Istio must be performed via 2 sequential deployment waves:
 1. Deploy Cloud-Core 10.4+ with parameter `SERVICE_MESH_TYPE=Istio`;
