@@ -15,16 +15,16 @@ var ctx = context.Background()
 
 type SqlService interface {
 	CreateElectionTable(cnn *bun.Conn) (sql.Result, error)
-	InsertRecordOutdated(cnn *bun.Conn, record *MasterMetadata) (int64, error)
-	InsertRecord(cnn *bun.Conn, record *MasterMetadata) (int64, error)
-	DeleteAllRecords(cnn *bun.Conn) (int64, error)
-	DeleteNotInternalRecords(cnn *bun.Conn) (int64, error)
-	UpdateMasterRecord(cnn *bun.Conn, record *MasterMetadata) (int64, error)
-	ShiftSyncClock(cnn *bun.Conn, d time.Duration) (int64, error)
-	ResetSyncClock(cnn *bun.Conn, recordName string) (int64, error)
-	GetMaster(cnn *bun.Conn) (*MasterMetadata, error)
-	Count(cnn *bun.Conn) (int, error)
-	WithTx(f func(conn *bun.Conn) error) error
+	InsertRecordOutdated(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error)
+	InsertRecord(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error)
+	DeleteAllRecords(ctx context.Context, tx *bun.Tx) (int64, error)
+	DeleteNotInternalRecords(ctx context.Context, tx *bun.Tx) (int64, error)
+	UpdateMasterRecord(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error)
+	ShiftSyncClock(ctx context.Context, tx *bun.Tx, d time.Duration) (int64, error)
+	ResetSyncClock(ctx context.Context, tx *bun.Tx, recordName string) (int64, error)
+	GetMaster(ctx context.Context, tx *bun.Tx) (*MasterMetadata, error)
+	Count(ctx context.Context, tx *bun.Tx) (int, error)
+	WithTx(f func(ctx context.Context, tx *bun.Tx) error) error
 	Conn() (*bun.Conn, error)
 }
 
@@ -43,19 +43,21 @@ func NewPostgreSqlService(dbProvider db.DBProvider) *PostgreSqlService {
 }
 
 func (p *PostgreSqlService) CreateElectionTable(cnn *bun.Conn) (sql.Result, error) {
+	ctx, cancel := newDBContext()
+	defer cancel()
 	return cnn.NewCreateTable().Model(&MasterMetadata{}).IfNotExists().Exec(ctx)
 }
 
-func (p *PostgreSqlService) InsertRecordOutdated(cnn *bun.Conn, record *MasterMetadata) (int64, error) {
-	res, err := cnn.NewInsert().Model(record).Value("sync_clock", "now() - interval '1 hour'").Exec(ctx)
+func (p *PostgreSqlService) InsertRecordOutdated(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error) {
+	res, err := tx.NewInsert().Model(record).Value("sync_clock", "now() - interval '1 hour'").Exec(ctx)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-func (p *PostgreSqlService) InsertRecord(cnn *bun.Conn, record *MasterMetadata) (int64, error) {
-	res, err := cnn.NewInsert().
+func (p *PostgreSqlService) InsertRecord(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error) {
+	res, err := tx.NewInsert().
 		Model(record).
 		Value("sync_clock", "now() + interval '60 second'").
 		Exec(ctx)
@@ -65,24 +67,24 @@ func (p *PostgreSqlService) InsertRecord(cnn *bun.Conn, record *MasterMetadata) 
 	return res.RowsAffected()
 }
 
-func (p *PostgreSqlService) DeleteAllRecords(cnn *bun.Conn) (int64, error) {
-	res, err := cnn.NewDelete().Model(&MasterMetadata{}).Where("id = id").Exec(ctx)
+func (p *PostgreSqlService) DeleteAllRecords(ctx context.Context, tx *bun.Tx) (int64, error) {
+	res, err := tx.NewDelete().Model(&MasterMetadata{}).Where("id = id").Exec(ctx)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-func (p *PostgreSqlService) DeleteNotInternalRecords(cnn *bun.Conn) (int64, error) {
-	res, err := cnn.NewDelete().Model(&MasterMetadata{}).Where("name <> ?", "internal").Exec(ctx)
+func (p *PostgreSqlService) DeleteNotInternalRecords(ctx context.Context, tx *bun.Tx) (int64, error) {
+	res, err := tx.NewDelete().Model(&MasterMetadata{}).Where("name <> ?", "internal").Exec(ctx)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-func (p *PostgreSqlService) UpdateMasterRecord(cnn *bun.Conn, record *MasterMetadata) (int64, error) {
-	res, err := cnn.NewUpdate().Model(record).
+func (p *PostgreSqlService) UpdateMasterRecord(ctx context.Context, tx *bun.Tx, record *MasterMetadata) (int64, error) {
+	res, err := tx.NewUpdate().Model(record).
 		Value("sync_clock", "now() + interval '60 second'").
 		Where("sync_clock < now() OR namespace != ?", record.Namespace).
 		Exec(ctx)
@@ -92,35 +94,35 @@ func (p *PostgreSqlService) UpdateMasterRecord(cnn *bun.Conn, record *MasterMeta
 	return res.RowsAffected()
 }
 
-func (p *PostgreSqlService) ShiftSyncClock(cnn *bun.Conn, d time.Duration) (int64, error) {
+func (p *PostgreSqlService) ShiftSyncClock(ctx context.Context, tx *bun.Tx, d time.Duration) (int64, error) {
 	query := fmt.Sprintf("UPDATE %s SET sync_clock = now() + interval '%.0f second';", ElectionTableName, d.Seconds())
-	res, err := cnn.ExecContext(ctx, query)
+	res, err := tx.ExecContext(ctx, query)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-func (p *PostgreSqlService) ResetSyncClock(cnn *bun.Conn, recordName string) (int64, error) {
+func (p *PostgreSqlService) ResetSyncClock(ctx context.Context, tx *bun.Tx, recordName string) (int64, error) {
 	query := fmt.Sprintf("UPDATE %s SET sync_clock = ? WHERE name = ?;", ElectionTableName)
-	res, err := cnn.ExecContext(ctx, query, "now()", recordName)
+	res, err := tx.ExecContext(ctx, query, "now()", recordName)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-func (p *PostgreSqlService) GetMaster(cnn *bun.Conn) (*MasterMetadata, error) {
+func (p *PostgreSqlService) GetMaster(ctx context.Context, tx *bun.Tx) (*MasterMetadata, error) {
 	var res MasterMetadata
-	err := cnn.NewSelect().Model(&res).OrderExpr("id ASC").Limit(1).Scan(ctx)
+	err := tx.NewSelect().Model(&res).OrderExpr("id ASC").Limit(1).Scan(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (p *PostgreSqlService) Count(cnn *bun.Conn) (int, error) {
-	n, err := cnn.NewSelect().Model(&MasterMetadata{}).Count(ctx)
+func (p *PostgreSqlService) Count(ctx context.Context, tx *bun.Tx) (int, error) {
+	n, err := tx.NewSelect().Model(&MasterMetadata{}).Count(ctx)
 	return int(n), err
 }
 
@@ -130,9 +132,7 @@ func (p *PostgreSqlService) Conn() (*bun.Conn, error) {
 	return p.dbProvider.GetConn(ctx)
 }
 
-func (p *PostgreSqlService) WithTx(f func(conn *bun.Conn) error) error {
-	// On driver.ErrBadConn, Conn.close waits for this transaction to end.
-	// A deadline lets database/sql roll it back even if f cannot return.
+func (p *PostgreSqlService) WithTx(f func(ctx context.Context, tx *bun.Tx) error) error {
 	ctx, cancel := newDBContext()
 	defer cancel()
 
@@ -148,7 +148,8 @@ func (p *PostgreSqlService) WithTx(f func(conn *bun.Conn) error) error {
 	}
 	defer tx.Rollback()
 
-	if err := f(cnn); err != nil {
+	// The parent connection cannot close on ErrBadConn until this transaction ends.
+	if err := f(ctx, &tx); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-
 func TestFindLuaFilterById(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -298,17 +297,13 @@ func getAndMockStorage(ctrl *gomock.Controller, model interface{}, expectedResul
 	mockPGConnWrapper.EXPECT().Close(conn).Return(nil)
 
 	mockDBProvider.EXPECT().GetConn(gomock.Any()).Return(conn, nil)
-	mockPGConnWrapper.EXPECT().Begin(conn).Return(tx, nil)
+	mockPGConnWrapper.EXPECT().Begin(gomock.Any(), conn).Return(tx, nil)
 	mockPGConnWrapper.EXPECT().Model(gomock.Any(), gomock.Any()).DoAndReturn(func(conn *bun.SelectQuery, model1 interface{}) interface{} {
 		model1 = expectedResult
 		return query
 	})
-	mockPGQueryWrapper.EXPECT().Select(gomock.Any()).DoAndReturn(func(conn *bun.Conn) interface{} {
-		return query
-	})
-	mockPGQueryWrapper.EXPECT().Scan(gomock.Any()).DoAndReturn(func(query *bun.SelectQuery) interface{} {
-		return nil
-	})
+	mockPGQueryWrapper.EXPECT().Select(tx).Return(query)
+	mockPGQueryWrapper.EXPECT().Scan(gomock.Any(), query).Return(nil)
 
 	return storage
 }

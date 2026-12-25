@@ -1,6 +1,7 @@
 package constancy
 
 import (
+	"context"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/domain"
 	"github.com/uptrace/bun"
 )
@@ -123,11 +124,11 @@ func find[T any](s *StorageImpl, fieldName string, fieldValue any) (*T, error) {
 }
 
 func (s *StorageImpl) findByCondition(receiver interface{}, provideConditions func(query *bun.SelectQuery) *bun.SelectQuery) error {
-	err := s.WithTx(func(conn *bun.Conn) error {
-		query := s.PGQuery.Select(conn)
+	err := s.WithTx(func(ctx context.Context, tx *bun.Tx) error {
+		query := s.PGQuery.Select(tx)
 		query = s.PGConn.Model(query, receiver)
 		query = provideConditions(query)
-		return s.PGQuery.Scan(query)
+		return s.PGQuery.Scan(ctx, query)
 	})
 	if err != nil {
 		log.ErrorC(ctx, "Error selecting entity from database: %v", err.Error())

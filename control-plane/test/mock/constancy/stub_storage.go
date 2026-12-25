@@ -974,7 +974,7 @@ func (mr *MockStorageMockRecorder) UpdateVirtualHostDomainByOldDomain(domain, ol
 }
 
 // WithTx mocks base method.
-func (m *MockStorage) WithTx(f func(*bun.Conn) error) error {
+func (m *MockStorage) WithTx(f func(context.Context, *bun.Tx) error) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "WithTx", f)
 	ret0, _ := ret[0].(error)
