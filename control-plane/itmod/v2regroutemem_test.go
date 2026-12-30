@@ -1,7 +1,7 @@
 package itmod
 
 import (
-	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2"
+	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3"
 	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
 	"testing"
 )

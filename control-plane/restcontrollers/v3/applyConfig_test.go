@@ -11,7 +11,7 @@ import (
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/services/loadbalance"
 	testutils "github.com/netcracker/qubership-core-control-plane/control-plane/v2/test/util"
 	"github.com/netcracker/qubership-core-lib-go-error-handling/v3/tmf"
-	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2"
+	fiberserver "github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v3"
 	asrt "github.com/stretchr/testify/assert"
 	"io"
 	"net/http"
