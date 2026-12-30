@@ -30,7 +30,7 @@ require (
 	github.com/mustafaturan/monoton/v3 v3.0.0
 	github.com/netcracker/qubership-core-lib-go-actuator-common/v2 v2.13.3
 	github.com/netcracker/qubership-core-lib-go-dbaas-base-client/v3 v3.9.3
-	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.2
+	github.com/netcracker/qubership-core-lib-go-dbaas-postgres-client/v4 v4.6.3
 	github.com/netcracker/qubership-core-lib-go-error-handling/v3 v3.8.3
 	github.com/netcracker/qubership-core-lib-go-fiber-server-utils/v2 v2.12.0
 	github.com/netcracker/qubership-core-lib-go-rest-utils/v2 v2.13.2
