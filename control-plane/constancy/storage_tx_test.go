@@ -125,20 +125,32 @@ func TestGenerateDoesNotPublishIDOnCommitFailure(t *testing.T) {
 }
 
 func TestMigrationLockDeadline(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		s, mock := mockTxStorage(t)
-		conn, err := s.DbProvider.GetConn(t.Context())
-		require.NoError(t, err)
-		defer conn.Close()
-		mock.ExpectBegin()
-		tx, err := conn.BeginTx(t.Context(), nil)
-		require.NoError(t, err)
-		mock.ExpectExec("insert into").WillDelayFor(2 * storageTxTimeout).WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectRollback()
-		start := time.Now()
-		require.ErrorIs(t, acquireMigrationLock(t.Context(), &tx), sqlmock.ErrCancelled)
-		require.Equal(t, storageTxTimeout, time.Since(start))
-		require.NoError(t, tx.Rollback())
-		require.NoError(t, mock.ExpectationsWereMet())
-	})
+	for _, test := range []struct {
+		name     string
+		delay    time.Duration
+		wantWait time.Duration
+		wantErr  error
+	}{
+		{"released after ordinary transaction deadline", time.Minute, time.Minute, nil},
+		{"stalled query", 2 * migrationLockTimeout, migrationLockTimeout, sqlmock.ErrCancelled},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, mock := mockTxStorage(t)
+				conn, err := s.DbProvider.GetConn(t.Context())
+				require.NoError(t, err)
+				defer conn.Close()
+				mock.ExpectBegin()
+				tx, err := conn.BeginTx(t.Context(), nil)
+				require.NoError(t, err)
+				mock.ExpectExec("insert into").WillDelayFor(test.delay).WillReturnResult(sqlmock.NewResult(0, 1))
+				mock.ExpectRollback()
+				start := time.Now()
+				require.ErrorIs(t, acquireMigrationLock(t.Context(), &tx), test.wantErr)
+				require.Equal(t, test.wantWait, time.Since(start))
+				require.NoError(t, tx.Rollback())
+				require.NoError(t, mock.ExpectationsWereMet())
+			})
+		})
+	}
 }

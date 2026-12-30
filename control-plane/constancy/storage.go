@@ -786,10 +786,12 @@ func (s *StorageImpl) FindAllTcpKeepalives() ([]*domain.TcpKeepalive, error) {
 	return result, nil
 }
 
-// Bound the wait for the lock without expiring the transaction that holds it
-// while migrations or namespace updates are still running.
+// Another replica may hold the lock for an entire migration or namespace update.
+const migrationLockTimeout = 2 * time.Minute
+
+// Limit only the wait to acquire the lock, leaving the holding transaction intact.
 func acquireMigrationLock(parent context.Context, tx *bun.Tx) error {
-	ctx, cancel := context.WithTimeout(parent, storageTxTimeout)
+	ctx, cancel := context.WithTimeout(parent, migrationLockTimeout)
 	defer cancel()
 	_, err := tx.ExecContext(ctx, bunInsertLockQuery)
 	return err
