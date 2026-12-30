@@ -4,6 +4,7 @@ import (
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/dao"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"testing"
 )
 
@@ -36,4 +37,25 @@ func TestService_GetOrCreateNodeGroupWhichExist(t *testing.T) {
 	assert.NotNil(t, nodeGroup)
 	actualNodeGroup := nodeGroup.(domain.NodeGroup)
 	assert.Equal(t, expectedNodeGroup.Name, actualNodeGroup.Name)
+}
+
+func TestNodeGroupUpdatePreservesGlobalRateLimit(t *testing.T) {
+	srv, db := getService(t)
+	const config = `{"domain":"gateway.public"}`
+	_, err := db.WithWTx(func(repo dao.Repository) error {
+		return repo.SaveNodeGroup(&domain.NodeGroup{Name: domain.PublicGateway, GlobalRateLimit: config})
+	})
+	require.NoError(t, err)
+	_, err = db.WithWTx(func(repo dao.Repository) error {
+		_, err := srv.CreateOrUpdateNodeGroup(repo, domain.NodeGroup{
+			Name: domain.PublicGateway, GatewayType: domain.Ingress, ForbidVirtualHosts: true,
+		})
+		return err
+	})
+	require.NoError(t, err)
+	stored, err := db.FindNodeGroupByName(domain.PublicGateway)
+	require.NoError(t, err)
+	require.NotNil(t, stored)
+	assert.True(t, stored.ForbidVirtualHosts)
+	assert.Equal(t, config, stored.GlobalRateLimit)
 }
