@@ -1,0 +1,45 @@
+---
+apiVersion: core.netcracker.com/v1
+kind: Mesh
+subKind: GlobalRateLimit
+metadata:
+  name: rate-limiter-public
+  namespace: test
+  labels:
+    app.kubernetes.io/name: 'rate-limiter'
+    app.kubernetes.io/part-of: 'rate-limiter'
+    app.kubernetes.io/managed-by: 'Helm'
+    app.kubernetes.io/processed-by-operator: core-operator
+    deployment.netcracker.com/sessionId: 'test'
+spec:
+  gateways: ["public-gateway-service"]
+  exists: true
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.ratelimit.v3.RateLimit
+    domain: "gateway.public"
+    failure_mode_deny: false
+    timeout: "0.05s"
+    enable_x_ratelimit_headers: "OFF"
+    rate_limited_status:
+      code: 429
+    rate_limited_as_resource_exhausted: false
+    stat_prefix: public_gateway
+    filter_enabled:
+      runtime_key: ratelimit.public-gateway.enabled
+      default_value: { numerator: 100, denominator: HUNDRED }
+    filter_enforced:
+      runtime_key: ratelimit.public-gateway.enforced
+      default_value: { numerator: 100, denominator: HUNDRED }
+    rate_limit_service:
+      transport_api_version: V3
+      grpc_service:
+        envoy_grpc:
+          cluster_name: outbound|9000||rate-limiter.test.svc.cluster.local
+          authority: rate-limiter.test.svc.cluster.local
+  rate_limits:
+    - actions:
+        - request_headers: { header_name: ":path", descriptor_key: path }
+        - request_headers: { header_name: ":method", descriptor_key: method }
+        - request_headers: { header_name: authorization, descriptor_key: token, skip_if_absent: true }
+        - request_headers: { header_name: x-request-id, descriptor_key: request_id, skip_if_absent: true }
+

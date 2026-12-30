@@ -66,6 +66,9 @@ func HandleConfigResource(ctx context.Context, config ConfigResource) (interface
 		result, err := resDef.Handler(ctx, config.Metadata, entity)
 		if err != nil {
 			log.ErrorC(ctx, "Handling function for resource %v threw error %v", config.Key(), err)
+			if cause := errorcodes.GetCpErrCodeErrorOrNil(err); cause != nil && cause.GetHttpCode() == errorcodes.ValidationRequestError.GetHttpCode() {
+				return nil, cause
+			}
 			return nil, errorcodes.NewCpError(errorcodes.MultiCauseApplyConfigError, err.Error(), err)
 		}
 		return result, nil

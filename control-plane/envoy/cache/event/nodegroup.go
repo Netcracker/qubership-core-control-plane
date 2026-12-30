@@ -22,8 +22,8 @@ func (parser *changeEventParserImpl) processNodeGroupChanges(actions action.Acti
 				parser.updateRuntimeConfigs(actions, nodeGroup)
 			}
 
-			if change.Before == nil || change.Before.(*domain.NodeGroup).GatewayType != nodeGroup.GatewayType {
-				// only gateway type change should trigger envoy route config and listener update
+			if change.Before == nil || change.Before.(*domain.NodeGroup).GatewayType != nodeGroup.GatewayType ||
+				change.Before.(*domain.NodeGroup).GlobalRateLimit != nodeGroup.GlobalRateLimit {
 				parser.updateListenersAndRouteConfigs(actions, entityVersions, nodeGroup.Name)
 			}
 		}
@@ -72,8 +72,8 @@ func (builder *compositeUpdateBuilder) processNodeGroupChanges(changes []memdb.C
 				builder.updateRuntimeConfigs(nodeGroup)
 			}
 
-			if change.Before == nil || change.Before.(*domain.NodeGroup).GatewayType != nodeGroup.GatewayType {
-				// only gateway type change should trigger envoy route config and listener update
+			if change.Before == nil || change.Before.(*domain.NodeGroup).GatewayType != nodeGroup.GatewayType ||
+				change.Before.(*domain.NodeGroup).GlobalRateLimit != nodeGroup.GlobalRateLimit {
 				builder.updateListenersAndRouteConfigs(nodeGroup.Name)
 			}
 		}

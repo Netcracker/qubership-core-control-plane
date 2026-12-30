@@ -197,6 +197,7 @@ func RunServer() {
 	configresources.RegisterResource(tlsService.GetTlsDefResource())
 	configresources.RegisterResource(statefulSessionService.GetStatefulSessionResource())
 	configresources.RegisterResource(rateLimitService.GetRateLimitResource())
+	configresources.RegisterResource(rateLimitService.GetGlobalRateLimitResource())
 	configresources.RegisterResource(blueGreenRegistry.GetConfigRes())
 	configresources.RegisterResource(gatewayService.GetConfigRes())
 	v3UiService := ui.NewV3Service(GenericDao, entityService, ui.DefaultRouteSorter())

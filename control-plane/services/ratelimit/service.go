@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/dao"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/domain"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/event/bus"
@@ -61,28 +62,54 @@ func (s *Service) DeleteRateLimit(ctx context.Context, rateLimit *dto.RateLimit)
 
 func (s *Service) saveRateLimit(ctx context.Context, rateLimit *domain.RateLimit) error {
 	logger.InfoC(ctx, "Saving rate limit configuration %+v", *rateLimit)
-	return s.applyRateLimit(ctx, rateLimit, func(repo dao.Repository) error {
+	return s.applyRateLimit(ctx, rateLimit, func(repo dao.Repository, gateways []string) error {
+		for _, gateway := range gateways {
+			group, err := repo.FindNodeGroupByName(gateway)
+			if err != nil {
+				logger.ErrorC(ctx, "Failed to load node group %s for rate limit config %s using DAO:\n %v", gateway, rateLimit.Name, err)
+				return err
+			}
+			if group != nil && group.GlobalRateLimit != "" {
+				return entity.RateLimitConflict(gateway, rateLimit.Name)
+			}
+		}
 		if err := repo.SaveRateLimit(rateLimit); err != nil {
 			logger.ErrorC(ctx, "Could not save rate limit configuration using DAO:\n %v", err)
 			return err
 		}
-		return s.updateEnvoyConfigVersions(ctx, repo, rateLimit.Name)
+		return nil
 	})
 }
 
 func (s *Service) deleteRateLimit(ctx context.Context, rateLimit *domain.RateLimit) error {
 	logger.InfoC(ctx, "Deleting rate limit configuration %+v", *rateLimit)
-	return s.applyRateLimit(ctx, rateLimit, func(repo dao.Repository) error {
+	return s.applyRateLimit(ctx, rateLimit, func(repo dao.Repository, _ []string) error {
 		if err := repo.DeleteRateLimitByNameAndPriority(rateLimit.Name, rateLimit.Priority); err != nil {
 			logger.ErrorC(ctx, "Could not delete rate limit configuration using DAO:\n %v", err)
 			return err
 		}
-		return s.updateEnvoyConfigVersions(ctx, repo, rateLimit.Name)
+		return nil
 	})
 }
 
-func (s *Service) applyRateLimit(ctx context.Context, rateLimit *domain.RateLimit, applyFunc func(repo dao.Repository) error) error {
-	changes, err := s.dao.WithWTx(applyFunc)
+func (s *Service) applyRateLimit(ctx context.Context, rateLimit *domain.RateLimit, applyFunc func(dao.Repository, []string) error) error {
+	changes, err := s.dao.WithWTx(func(repo dao.Repository) error {
+		gateways, err := affectedGateways(ctx, repo, rateLimit.Name)
+		if err != nil {
+			return err
+		}
+		if err := applyFunc(repo, gateways); err != nil {
+			return err
+		}
+		logger.DebugC(ctx, "Updating node groups with rate limit configuration %s", rateLimit.Name)
+		for _, gateway := range gateways {
+			if err := s.entityService.GenerateEnvoyEntityVersions(ctx, repo, gateway, domain.RouteConfigurationTable); err != nil {
+				logger.ErrorC(ctx, "Failed to update route config connected to rate limit config %s using DAO:\n %v", rateLimit.Name, err)
+				return err
+			}
+		}
+		return nil
+	})
 	if err == nil {
 		if len(changes) > 1 { // there is at least one route config using this rate limit
 			event := events.NewMultipleChangeEvent(changes)
@@ -99,42 +126,48 @@ func (s *Service) applyRateLimit(ctx context.Context, rateLimit *domain.RateLimi
 	}
 }
 
-func (s *Service) updateEnvoyConfigVersions(ctx context.Context, repo dao.Repository, rateLimitName string) error {
-	logger.DebugC(ctx, "Updating node groups with rate limit configuration %s", rateLimitName)
+func affectedGateways(ctx context.Context, repo dao.Repository, rateLimitName string) ([]string, error) {
 	routes, err := repo.FindRoutesByRateLimit(rateLimitName)
 	if err != nil {
 		logger.ErrorC(ctx, "Failed to load routes connected to rate limit config %s using DAO:\n %v", rateLimitName, err)
-		return err
+		return nil, err
 	}
-	vHostsToUpdate := make(map[int32]bool)
-
+	hostsByRoute := make(map[int32]bool)
 	for _, route := range routes {
-		vHostsToUpdate[route.VirtualHostId] = true
+		hostsByRoute[route.VirtualHostId] = true
 	}
 
-	allVHosts, err := repo.FindAllVirtualHosts()
+	hosts, err := repo.FindAllVirtualHosts()
 	if err != nil {
 		logger.ErrorC(ctx, "Failed to load all virtual hosts using DAO:\n %v", err)
-		return err
+		return nil, err
 	}
-	for _, vHost := range allVHosts {
-		if vHost.RateLimitId == rateLimitName {
-			vHostsToUpdate[vHost.Id] = true
+	seenConfigs := make(map[int32]bool)
+	seenGateways := make(map[string]bool)
+	var gateways []string
+	for _, host := range hosts {
+		if host.RateLimitId != rateLimitName && !hostsByRoute[host.Id] {
+			continue
 		}
-	}
-
-	for vHostId := range vHostsToUpdate {
-		routeConfig, err := s.entityService.FindRouteConfigurationByVirtualHostId(repo, vHostId)
+		id := host.RouteConfigurationId
+		if seenConfigs[id] {
+			continue
+		}
+		seenConfigs[id] = true
+		config, err := repo.FindRouteConfigById(id)
 		if err != nil {
 			logger.ErrorC(ctx, "Failed to load route config connected to rate limit config %s using DAO:\n %v", rateLimitName, err)
-			return err
+			return nil, err
 		}
-		if err := repo.SaveEnvoyConfigVersion(domain.NewEnvoyConfigVersion(routeConfig.NodeGroupId, domain.RouteConfigurationTable)); err != nil {
-			logger.ErrorC(ctx, "Failed to update route config connected to rate limit config %s using DAO:\n %v", rateLimitName, err)
-			return err
+		if config == nil {
+			return nil, fmt.Errorf("route configuration %d for virtual host %q not found", id, host.Name)
+		}
+		if !seenGateways[config.NodeGroupId] {
+			seenGateways[config.NodeGroupId] = true
+			gateways = append(gateways, config.NodeGroupId)
 		}
 	}
-	return nil
+	return gateways, nil
 }
 
 func (s *Service) ValidateRequest(requestBody dto.RateLimit) error {

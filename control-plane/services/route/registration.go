@@ -492,13 +492,18 @@ func ValidateGatewayDeclarationConflicts(ctx context.Context, repo dao.Repositor
 			return false, "", err
 		}
 
-		if gatewayDeclaration == nil || (!gatewayDeclaration.ForbidVirtualHosts && gatewayDeclaration.GatewayType != domain.Ingress) {
-			return true, "", nil
+		if gatewayDeclaration == nil || (gatewayDeclaration.GlobalRateLimit == "" && !gatewayDeclaration.ForbidVirtualHosts && gatewayDeclaration.GatewayType != domain.Ingress) {
+			continue
 		}
 
 		for _, routeConfig := range request.RouteConfigurations {
 			for _, virtualHost := range routeConfig.VirtualHosts {
 
+				if gatewayDeclaration.GlobalRateLimit != "" {
+					if err := entity.CheckLocalLimits(repo, nodeGroup.Name, virtualHost.RateLimitId, virtualHost.Routes); err != nil {
+						return false, "", err
+					}
+				}
 				if gatewayDeclaration.ForbidVirtualHosts {
 					if len(virtualHost.Domains) > 1 || (len(virtualHost.Domains) == 1 && !virtualHost.HasGenericDomain()) {
 						return false, fmt.Sprintf("invalid virtual service '%s' hosts: declaration of gateway %s forbids virtual hosts registration", virtualHost.Name, nodeGroup.Name), nil

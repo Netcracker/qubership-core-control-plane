@@ -176,6 +176,9 @@ func (r *service[R]) applyGatewayDeclaration(ctx context.Context, repo dao.Repos
 		Name:        req.Name,
 		GatewayType: req.GatewayType,
 	}
+	if existingNodegroup != nil {
+		nodeGroup.GlobalRateLimit = existingNodegroup.GlobalRateLimit
+	}
 	if req.AllowVirtualHosts != nil && !*req.AllowVirtualHosts {
 		nodeGroup.ForbidVirtualHosts = true
 	}

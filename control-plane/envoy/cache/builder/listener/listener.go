@@ -30,6 +30,7 @@ import (
 	"github.com/golang/protobuf/ptypes/wrappers"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/domain"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/envoy/cache/builder/common"
+	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/envoy/cache/builder/rls"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/tlsmode"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/util"
 	"github.com/netcracker/qubership-core-lib-go/v3/configloader"
@@ -148,6 +149,13 @@ func (b BaseListenerBuilder) buildHttpConnectionManager(originalListener *domain
 		return nil, err
 	}
 
+	if originalListener.GlobalRateLimit != "" {
+		filter, err := rls.Filter(originalListener.GlobalRateLimit)
+		if err != nil {
+			return nil, err
+		}
+		connManager.HttpFilters = append(connManager.HttpFilters, filter)
+	}
 	if err := doTerminalStep(connManager); err != nil {
 		logger.Errorf("Error in listener builder terminal step:\n %v", err)
 		return nil, err

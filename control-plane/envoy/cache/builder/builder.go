@@ -117,7 +117,18 @@ func (ecb *EnvoyConfigBuilderImpl) BuildListener(listener *domain.Listener, name
 	ecb.mutex.RLock()
 	defer ecb.mutex.RUnlock()
 
+	copyListener := *listener
+	listener = &copyListener
 	err := ecb.dao.WithRTx(func(repo dao.Repository) error {
+		if listener.NodeGroupId == domain.PublicGateway || listener.NodeGroupId == domain.PrivateGateway {
+			group, err := repo.FindNodeGroupByName(listener.NodeGroupId)
+			if err != nil {
+				return err
+			}
+			if group != nil {
+				listener.GlobalRateLimit = group.GlobalRateLimit
+			}
+		}
 		wasmFiltersPtr, err := repo.FindWasmFilterByListenerId(listener.Id)
 		if err != nil {
 			return err
