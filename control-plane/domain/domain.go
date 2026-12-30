@@ -21,6 +21,10 @@ const (
 )
 
 type NodeGroup struct {
+	// GlobalRateLimit holds the validated Envoy v3 filter as protobuf JSON.
+	GlobalRateLimit string `bun:"global_rate_limit" json:"globalRateLimit,omitempty"`
+
+
 	Name        string      `bun:",pk" json:"name"`
 	GatewayType GatewayType `bun:"gateway_type" json:"gatewayType"`
 	// ForbidVirtualHosts indicates whether registering virtual hosts for this gateway is forbidden.
@@ -30,6 +34,7 @@ type NodeGroup struct {
 }
 
 type Listener struct {
+	GlobalRateLimit        string          `bun:"-" json:"-"`
 	Id                     int32           `bun:",pk" json:"id"`
 	Name                   string          `bun:",notnull" json:"name"`
 	BindHost               string          `bun:"bindhost,notnull" json:"bindHost"`

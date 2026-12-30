@@ -11,9 +11,11 @@ import (
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/envoy/cache/action"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/envoy/cache/builder"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/envoy/cache/builder/common"
+	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/envoy/cache/builder/rls"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/envoy/cache/event"
 	"github.com/netcracker/qubership-core-control-plane/control-plane/v2/event/events"
 	"github.com/netcracker/qubership-core-lib-go/v3/logging"
+	"google.golang.org/protobuf/proto"
 	"sync"
 	"time"
 )
@@ -63,9 +65,45 @@ func (cacheManager *UpdateManager) UpdateSnapshot(nodeGroup string, action actio
 	newSnapshot, err := action.Perform(snapshot.(*cache.Snapshot))
 	if err != nil {
 		logger.Errorf("Failed to update envoy cache snapshot (nodeGroup: %v, action: %v): %v", nodeGroup, action, err)
-	} else if err = cacheManager.cache.SetSnapshot(context.Background(), nodeGroup, newSnapshot); err != nil {
+		return err
+	}
+	if err := cacheManager.ensureRLSCluster(nodeGroup, newSnapshot); err != nil {
+		return err
+	}
+	if err = cacheManager.cache.SetSnapshot(context.Background(), nodeGroup, newSnapshot); err != nil {
 		logger.Errorf("Failed to set new envoy cache snapshot (nodeGroup: %v, action: %v): %v", nodeGroup, action, err)
 	}
+	return err
+}
+
+// A full CDS reload clears clusters that have no database entity.
+func (m *UpdateManager) ensureRLSCluster(nodeGroup string, snapshot *cache.Snapshot) error {
+	if nodeGroup != domain.PublicGateway && nodeGroup != domain.PrivateGateway {
+		return nil
+	}
+	group, err := m.dao.FindNodeGroupByName(nodeGroup)
+	if err != nil {
+		return err
+	}
+	current, exists := snapshot.GetResourcesAndTTL(resource.ClusterType)[rls.ClusterName]
+	if group == nil || group.GlobalRateLimit == "" {
+		if exists {
+			_, err = action.NewGenericDeleteAction(rls.ClusterName, resource.ClusterType).Perform(snapshot)
+		}
+		return err
+	}
+	config, err := rls.Decode(group.GlobalRateLimit)
+	if err != nil {
+		return err
+	}
+	cluster, err := rls.Cluster(config.GetRateLimitService().GetGrpcService().GetEnvoyGrpc().GetAuthority())
+	if err != nil {
+		return err
+	}
+	if exists && proto.Equal(current.Resource, cluster) {
+		return nil
+	}
+	_, err = action.NewGenericUpdateAction(rls.ClusterName, resource.ClusterType, cluster).Perform(snapshot)
 	return err
 }
 

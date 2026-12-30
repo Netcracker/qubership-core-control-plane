@@ -5,7 +5,56 @@ This article covers rate limiting in Service Mesh gateways.
 
 [[_TOC_]]
 
-## Overview
+## Global limits across gateway replicas
+
+Control Plane can configure the public and private gateways to call Qubership Rate Limiter over the Envoy v3
+rate limit service (RLS) protocol. The operator and service own the policies and shared counters.
+A gateway can use either local or global limits. Control Plane rejects a change that would enable both on the
+same gateway. Remove local `rateLimit` references before enabling `GlobalRateLimit`, or apply `exists: false`
+to the global resource before enabling local limits. Other gateways can use a different mode.
+A local definition without a matching route or virtual service does not enable limiting. If a reference arrives
+before its definition, Control Plane checks for a conflict when the definition arrives.
+
+Install the Rate Limiter service chart with `SERVICE_MESH_TYPE: Core`. Both gateways are enabled by default.
+The following example makes the private gateway reject requests when the rate limit service is unavailable.
+
+```yaml
+SERVICE_MESH_TYPE: Core
+gateways:
+  public:
+    enabled: true
+    domain: gateway.public
+  private:
+    enabled: true
+    domain: gateway.private
+    failClosed: true
+```
+
+The chart renders a [Mesh CR with subKind GlobalRateLimit](../../control-plane/envoy/cache/testdata/global-rate-limit.yaml)
+for each configured gateway. Core Operator forwards it as `nc.core.mesh/v3` kind `GlobalRateLimit` to
+`/api/v3/apply-config`. Control Plane stores the configuration on the gateway and updates Envoy through xDS.
+
+- `spec.gateways` selects one of `public-gateway-service` and `private-gateway-service`. Use one CR per gateway.
+- `spec.typed_config` contains the HTTP filter settings from the Istio EnvoyFilter, including the domain,
+  timeout, failure behavior, response codes, headers, statistics, runtime percentages and gRPC service.
+- `spec.rate_limits` contains the virtual host descriptor actions. Control Plane attaches them to the global
+  filter for all routes on the selected gateway.
+- Set `spec.exists: false` and wait for reconciliation before deleting the CR. This removes the filter and its
+  cluster. Set `gateways.<role>.enabled: false` in the Rate Limiter chart to generate the removal request.
+  Disable both gateways and wait for reconciliation before uninstalling the chart or switching to Istio.
+
+Create a `RateLimitPolicy` for each domain in the Rate Limiter namespace. The policy name and `spec.domain` must
+match the gateway's domain. Unknown domains allow requests. Use distinct domains to keep the counters separate.
+
+The chart sends one descriptor with the path, method and, when present, the authorization header as `token` and
+the request ID as `request_id`. Control Plane resolves the Service from the Envoy gRPC authority
+`rate-limiter.<namespace>.svc.cluster.local` and uses plaintext HTTP/2 on port 9000. Restrict who can apply
+these resources, protect the connection and verify tokens before relying on identity-based limits.
+
+The chart defaults to HTTP 429 for over-limit requests and allows traffic if RLS fails or exceeds 50 ms.
+Set `gateways.private.failClosed: true` to return 503 on a private gateway check failure.
+
+## Local limits per gateway replica
 
 You can configure rate limit by setting amount of allowed requests per second for any route, or for the entire virtualService (in terms of control-plane v3 API). All the requests above the allowed limit will be rejected by gateway with HTTP status code 429. 
 

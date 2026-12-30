@@ -17,6 +17,7 @@ func (srv *Service) CreateOrUpdateNodeGroup(dao dao.Repository, nodeGroup domain
 	if nodeGroup.GatewayType == "" {
 		return nodeGroup, nil
 	}
+	nodeGroup.GlobalRateLimit = existingNodeGroup.GlobalRateLimit
 	if nodeGroup.GatewayType != existingNodeGroup.GatewayType || nodeGroup.ForbidVirtualHosts != existingNodeGroup.ForbidVirtualHosts {
 		return nodeGroup, dao.SaveNodeGroup(&nodeGroup)
 	}
