@@ -5,6 +5,7 @@
 package mock_constancy
 
 import (
+	context "context"
 	reflect "reflect"
 
 	gomock "github.com/golang/mock/gomock"
@@ -86,18 +87,18 @@ func (m *MockPGConnWrapper) EXPECT() *MockPGConnWrapperMockRecorder {
 }
 
 // Begin mocks base method.
-func (m *MockPGConnWrapper) Begin(conn *bun.Conn) (*bun.Tx, error) {
+func (m *MockPGConnWrapper) Begin(ctx context.Context, conn *bun.Conn) (*bun.Tx, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Begin", conn)
+	ret := m.ctrl.Call(m, "Begin", ctx, conn)
 	ret0, _ := ret[0].(*bun.Tx)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Begin indicates an expected call of Begin.
-func (mr *MockPGConnWrapperMockRecorder) Begin(conn interface{}) *gomock.Call {
+func (mr *MockPGConnWrapperMockRecorder) Begin(ctx, conn interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Begin", reflect.TypeOf((*MockPGConnWrapper)(nil).Begin), conn)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Begin", reflect.TypeOf((*MockPGConnWrapper)(nil).Begin), ctx, conn)
 }
 
 // Close mocks base method.
@@ -152,31 +153,31 @@ func (m *MockPGQueryWrapper) EXPECT() *MockPGQueryWrapperMockRecorder {
 }
 
 // Scan mocks base method.
-func (m *MockPGQueryWrapper) Scan(query *bun.SelectQuery) error {
+func (m *MockPGQueryWrapper) Scan(ctx context.Context, query *bun.SelectQuery) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Scan", query)
+	ret := m.ctrl.Call(m, "Scan", ctx, query)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // Scan indicates an expected call of Scan.
-func (mr *MockPGQueryWrapperMockRecorder) Scan(query interface{}) *gomock.Call {
+func (mr *MockPGQueryWrapperMockRecorder) Scan(ctx, query interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Scan", reflect.TypeOf((*MockPGQueryWrapper)(nil).Scan), query)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Scan", reflect.TypeOf((*MockPGQueryWrapper)(nil).Scan), ctx, query)
 }
 
 // Select mocks base method.
-func (m *MockPGQueryWrapper) Select(conn *bun.Conn) *bun.SelectQuery {
+func (m *MockPGQueryWrapper) Select(tx *bun.Tx) *bun.SelectQuery {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Select", conn)
+	ret := m.ctrl.Call(m, "Select", tx)
 	ret0, _ := ret[0].(*bun.SelectQuery)
 	return ret0
 }
 
 // Select indicates an expected call of Select.
-func (mr *MockPGQueryWrapperMockRecorder) Select(conn interface{}) *gomock.Call {
+func (mr *MockPGQueryWrapperMockRecorder) Select(tx interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Select", reflect.TypeOf((*MockPGQueryWrapper)(nil).Select), conn)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Select", reflect.TypeOf((*MockPGQueryWrapper)(nil).Select), tx)
 }
 
 // Where mocks base method.
