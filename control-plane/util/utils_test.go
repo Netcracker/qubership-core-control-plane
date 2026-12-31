@@ -15,8 +15,8 @@ var logger = logging.GetLogger("util")
 
 const TestResourceName = "test-resource"
 const TestProcessingTime = 500 * time.Millisecond
-const ConcurrentRequestsNum = 10000 // high concurrency rate to test that we don't burn out CPU
-const NumOfWorkersToWaitFor = 10    // we will wait only for NumOfWorkersToWaitFor workers so test won't take ages to complete
+const ConcurrentRequestsNum = 10000 // Stress the lock under high contention.
+const NumOfWorkersToWaitFor = 10    // Limit simulated work to keep the test short.
 
 func TestToSlice_shouldPanic_whenSliceNotCorrect(t *testing.T) {
 	var slice interface{}
@@ -113,23 +113,17 @@ func TestNanosToDuration_shouldReturnCorrectDuration(t *testing.T) {
 func TestNamedResourceLock(t *testing.T) {
 	lock := NewNamedResourceLock()
 	sharedCounter := NewSharedCounter(0)
-	waitGroup := &sync.WaitGroup{}
-	waitGroup.Add(NumOfWorkersToWaitFor)
+	var waitGroup sync.WaitGroup
 
-	for i := 0; i < ConcurrentRequestsNum; i++ {
-		go func() {
-			worker := Worker{
-				Name:      fmt.Sprintf("Worker-%v", i),
-				WaitGroup: waitGroup,
-			}
+	for i := range ConcurrentRequestsNum {
+		waitGroup.Go(func() {
+			worker := Worker{Name: fmt.Sprintf("Worker-%v", i)}
 			worker.doSomeProcessing(lock, sharedCounter)
-		}()
+		})
 	}
 	waitGroup.Wait()
-	result := sharedCounter.GetResultForIterations(NumOfWorkersToWaitFor)
-	if NumOfWorkersToWaitFor != result { // expected counter value means no data races
-		t.Fatalf("SharedCounter value is %v (expected: %v)", result, NumOfWorkersToWaitFor)
-	}
+	_assert.Equal(t, NumOfWorkersToWaitFor, sharedCounter.currentPosition-1)
+	_assert.Equal(t, NumOfWorkersToWaitFor, sharedCounter.GetResultForIterations(NumOfWorkersToWaitFor))
 }
 
 func TestStringSliceContains(t *testing.T) {
@@ -343,19 +337,22 @@ func (c *SharedCounter) GetResultForIterations(iterationsNum int) int {
 }
 
 type Worker struct {
-	Name      string
-	WaitGroup *sync.WaitGroup
+	Name string
 }
 
 func (w Worker) doSomeProcessing(lock *NamedResourceLock, sharedCounter *SharedCounter) {
 	lock.Lock(TestResourceName)
 	defer lock.Unlock(TestResourceName)
 
+	// Lock cannot be canceled. Skip simulated work once ten workers have finished.
+	if sharedCounter.currentPosition-1 >= NumOfWorkersToWaitFor {
+		return
+	}
+
 	logger.Infof("Worker %v starts processing", w.Name)
 	time.Sleep(TestProcessingTime) // we sleep = we doing some work for TestProcessingTime duration
 	sharedCounter.Inc()            // increment shared non-thread-safe counter
 	logger.Infof("Worker %v ended processing", w.Name)
-	w.WaitGroup.Done()
 }
 
 func TestNormalizeYaml1(t *testing.T) {
