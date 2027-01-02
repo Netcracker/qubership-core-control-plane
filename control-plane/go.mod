@@ -10,7 +10,7 @@ require (
 	github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261230105944-371bba2ad004
 	github.com/fasthttp/websocket v1.5.12
 	github.com/ghodss/yaml v1.0.0
-	github.com/go-errors/errors v1.5.1
+	github.com/go-errors/errors v1.5.3
 	github.com/gofiber/fiber/v2 v2.52.16
 	github.com/golang/mock v1.6.0
 	github.com/golang/protobuf v1.5.4
@@ -41,7 +41,7 @@ require (
 	github.com/puzpuzpuz/xsync/v3 v3.5.1
 	github.com/stretchr/testify v1.12.1
 	github.com/swaggo/swag v1.16.6
-	github.com/tidwall/gjson v1.22.3
+	github.com/tidwall/gjson v1.22.4
 	github.com/uptrace/bun v1.3.0
 	github.com/uptrace/bun/dialect/pgdialect v1.3.0
 	github.com/uptrace/bun/driver/pgdriver v1.3.0
